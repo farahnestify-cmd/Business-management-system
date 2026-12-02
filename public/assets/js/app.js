@@ -885,11 +885,9 @@ function buildQueue(){
 function renderToday(){
   var mk=thisMonth(), pl=plForMonth(mk);
   var live=state.transactions.filter(isLive);
-  $("today-figs").innerHTML = costsVisible() ?
-    figure("Collected in "+monthShort(mk), money0(pl.collected)) +
-    figure("Outstanding from clients", money0(outstandingTotal())) +
-    figure("Stock at cost", money0(stockValue())) +
-    figure("Net this month", money0(pl.net)) :
+  /* The owner reads these money figures on the Money page; the others keep theirs here. */
+  $("today-figs").hidden = costsVisible();
+  $("today-figs").innerHTML = costsVisible() ? "" :
     figure("Collected in "+monthShort(mk), money0(pl.collected)) +
     figure("Outstanding from clients", money0(outstandingTotal())) +
     figure("In the pipeline", money0(sum(live.filter(function(t){ return (t.status==="Quotation" || t.status==="Agreement") && !isSuperseded(t); }), baseOf(txTotal)))) +
@@ -3027,7 +3025,9 @@ function renderMoney(){
     figure("Collected in "+monthShort(mk), money0(pl.collected)) +
     figure("Spent in "+monthShort(mk), money0(pl.expenses+pl.payroll)) +
     figure("Net this month", money0(pl.net)) +
-    figure("Net last 12 months", money0(sum(ytd,function(m){ return m.net; })));
+    figure("Net last 12 months", money0(sum(ytd,function(m){ return m.net; }))) +
+    figure("Outstanding from clients", money0(outstandingTotal())) +
+    figure("Stock at cost", money0(stockValue()));
   if(state.tab.money==="pl"){ renderNetChart(); renderCostSplit(); renderPL(); }
   if(state.tab.money==="expenses") renderExpenses();
   if(state.tab.money==="ledger") renderLedger();

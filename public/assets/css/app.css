@@ -159,6 +159,12 @@ main{padding:28px var(--gutter) 72px; max-width:1300px; width:100%}
 /* Figure strip — hairline separated, not a row of cards */
 .figures{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg)}
 .figures.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Money: six figures, two rows of three. */
+@media (min-width:881px){
+  #money-figs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #money-figs .figure:nth-child(n+4){border-top:1px solid var(--line)}
+  #money-figs .figure:nth-child(4){border-left:none}
+}
 .figure{padding:16px 20px; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:4px}
 .figure:first-child{border-left:none}
 .figure .v{font-family:var(--f-mono); font-size:23px; font-weight:500; letter-spacing:-0.035em}
