@@ -1060,14 +1060,11 @@ function openTxIn(id){
   var showDelivered=t.status==="Invoiced" || t.status==="Delivered";
   var next={Quotation:["Agreement","Cancelled"], Agreement:["Invoiced","Cancelled"], Invoiced:["Delivered","Cancelled"], Delivered:[], Cancelled:[]}[t.status]||[];
   var lines=(t.lineItems||[]).map(function(li){
-    var unitCost = li.costSnapshot!=null ? num(li.costSnapshot) : lineCost(li);
-    var lineMargin = num(li.qty)*(toBase(t,netUnit(t,li))-unitCost);
     var left=lineLeft(li);
     return '<tr><td>'+esc(li.name)+(li.kind==="service" ? '<div class="tiny faint">labour · no stock</div>' : '')+
       (li.kind==="combo" ? '<div class="tiny'+(needsColour(li) ? '" style="color:var(--warn)"' : ' faint"')+'>'+esc(comboDetail(li))+'</div>' : '')+'</td><td class="num">'+num(li.qty)+(li.unit ? ' <span class="tiny faint">'+esc(li.unit)+'</span>' : '')+'</td>'+
       (showDelivered ? '<td class="num">'+(li.kind==="service" ? '<span class="faint">—</span>' : (left>0 ? '<span style="color:var(--warn)">'+num(li.deliveredQty)+'</span>' : num(li.deliveredQty)))+'</td>' : '')+
       '<td class="num">'+money(li.unitPrice)+'</td>'+
-      '<td class="num c-cost">'+(unitCost>0 ? usd(lineMargin) : '<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+money(num(li.qty)*num(li.unitPrice))+'</td></tr>';
   }).join("");
 
@@ -1084,7 +1081,7 @@ function openTxIn(id){
       '<div class="kv"><span class="k">Dated</span><span class="v">'+fmtDate(txDocDate(t))+'</span></div>'+
     '</div>'+
     '<div class="panel"><div class="table-wrap"><table>'+
-      '<thead><tr><th>Item</th><th class="num">Qty</th>'+(showDelivered?'<th class="num">Delivered</th>':'')+'<th class="num">Price</th><th class="num c-cost">Margin</th><th class="num">Total</th></tr></thead>'+
+      '<thead><tr><th>Item</th><th class="num">Qty</th>'+(showDelivered?'<th class="num">Delivered</th>':'')+'<th class="num">Price</th><th class="num">Total</th></tr></thead>'+
       '<tbody>'+(lines||emptyRow(5,"No items"))+'</tbody></table></div></div>'+
     '<div class="totals">'+
       '<div class="r"><span class="l">Subtotal</span><span class="mono">'+money(txSubtotal(t))+'</span></div>'+
@@ -1092,7 +1089,6 @@ function openTxIn(id){
         '<div class="r"><span class="l">After discount</span><span class="mono">'+money(txNet(t))+'</span></div>' : '')+
       (num(t.vatPct)>0 ? '<div class="r"><span class="l">VAT '+num(t.vatPct)+'%</span><span class="mono">'+money(txVat(t))+'</span></div>' : '')+
       '<div class="r"><span class="l">Paid</span><span class="mono">'+money(txPaid(t))+'</span></div>'+
-      (txHasCost(t) ? '<div class="r c-cost"><span class="l">Margin</span><span class="mono">'+usd(txMargin(t))+' · '+pct(txMargin(t)/(txSubtotalBase(t)||1),0)+'</span></div>' : '')+
       (due>0.004 ? '<div class="r grand"><span class="l">Refund due to client</span><span class="v">'+money(due)+'</span></div>'
         : (live ? '<div class="r grand"><span class="l">Balance</span><span class="v">'+money(Math.max(0,txBalance(t)))+'</span></div>' : ''))+
     '</div>'+
@@ -1724,8 +1720,8 @@ function renderComposerIn(){
     if(!ln.touched) ln.unitPrice=Math.round(suggested*100)/100;
     var cost=lineCost(ln), lineTotal=num(ln.qty)*num(ln.unitPrice);
     var off=num(ln.unitPrice)-suggested;
-    var unitBase=num(ln.unitPrice)*(ln.kind==="service" ? 1 : 1-ctx.discount)/ctx.rate;
-    var marginTxt = costsVisible() ? (cost>0 ? pct((unitBase-cost)/(unitBase||1),0) : "—") : "";
+
+    var marginTxt = ""; /* margins are not shown while writing an offer */
     var flagged = Math.abs(off)/ctx.rate > num(state.settings.varianceFlag);
     var itemVal = ln.kind==="service" ? (ln.serviceId ? "s:"+ln.serviceId : "s:custom")
       : (ln.kind==="combo" ? (ln.baseId?"b:"+ln.baseId:"") : (ln.productId?"p:"+ln.productId:""));
@@ -1761,7 +1757,7 @@ function renderComposerIn(){
         (avail!=null && num(ln.qty)>avail ? '<div class="tiny" style="color:var(--warn); margin-top:4px">'+(avail>0 ? 'only '+avail+' available' : 'none available')+'</div>' : '')+'</div>'+
       '<div><div class="lbl">Book price</div><div class="fixed">'+money(suggested)+'</div></div>'+
       '<div><div class="lbl">You charge</div><input data-f="price" type="number" step="0.01" value="'+num(ln.unitPrice).toFixed(2)+'"></div>'+
-      '<div><div class="lbl">'+(costsVisible() ? "Line · margin" : "Line")+'</div><div class="fixed">'+money(lineTotal)+
+      '<div><div class="lbl">Line</div><div class="fixed">'+money(lineTotal)+
         '<div class="tiny '+(flagged?"":"faint")+'" style="'+(flagged?"color:var(--warn)":"")+'">'+
           marginTxt+(flagged ? (marginTxt?" · ":"")+(off>0?"+":"")+money0(off)+" off book" : "")+'</div></div></div>'+
       '<div><div class="lbl">&nbsp;</div><button class="btn quiet sm" data-f="remove" type="button" aria-label="Remove line">×</button></div>'+
@@ -1814,7 +1810,6 @@ function renderComposerIn(){
     '<div class="r"><span class="l">Subtotal</span><span class="mono">'+money(gross)+'</span></div>'+
     (disc>0 ? '<div class="r"><span class="l">Discount '+r2(ctx.discount*100)+'%</span><span class="mono">−'+money(disc)+'</span></div>'+
       '<div class="r"><span class="l">After discount</span><span class="mono">'+money(subtotal)+'</span></div>' : '')+
-    (cogs>0 ? '<div class="r c-cost"><span class="l">Margin on this offer</span><span class="mono">'+usd(subtotal/ctx.rate-cogs)+' · '+pct((subtotal/ctx.rate-cogs)/((subtotal/ctx.rate)||1),0)+'</span></div>' : '')+
     (vat>0 ? '<div class="r"><span class="l">VAT '+num(state.settings.vatPct)+'%</span><span class="mono">'+money(vat)+'</span></div>' : '')+
     '<div class="r grand"><span class="l">Total</span><span class="v">'+money(subtotal+vat)+'</span></div>'+
     (state.offer.editId ? '' : '<div class="r"><span class="l">Balance after payment now</span><span class="mono">'+money(subtotal+vat-paid)+'</span></div>');
