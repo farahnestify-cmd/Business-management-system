@@ -315,13 +315,18 @@ class SalesController extends Controller
 
     public function advance(Request $request, Transaction $transaction)
     {
-        $data = $request->validate(['status' => 'required|in:Agreement,Invoiced,Delivered,Cancelled']);
+        $data = $request->validate([
+            'status' => 'required|in:Agreement,Invoiced,Delivered,Cancelled',
+            // A cancellation always says why; it is kept on the deal with who did it and when.
+            'reason' => 'required_if:status,Cancelled|nullable|string|max:500',
+        ]);
         $next = $data['status'];
+        $reason = trim((string) ($data['reason'] ?? ''));
         if ($next === 'Delivered') {
             return $this->deliver($transaction);
         }
 
-        return DB::transaction(function () use ($transaction, $next) {
+        return DB::transaction(function () use ($transaction, $next, $reason) {
             // Locked so a double click cannot run the stage change twice.
             $tx = Transaction::lockForUpdate()->findOrFail($transaction->id);
             if (! in_array($next, Transaction::NEXT[$tx->status] ?? [], true)) {
@@ -333,7 +338,8 @@ class SalesController extends Controller
 
             $today = now()->toDateString();
             $before = ['status' => $tx->status, 'agreement_date' => optional($tx->agreement_date)->toDateString() ?? $tx->agreement_date,
-                'invoice_date' => optional($tx->invoice_date)->toDateString() ?? $tx->invoice_date];
+                'invoice_date' => optional($tx->invoice_date)->toDateString() ?? $tx->invoice_date,
+                'cancelled_by' => null, 'cancelled_at' => null, 'cancel_reason' => null];
             $tx->status = $next;
             $closed = 0;
             $reopen = [];
@@ -342,10 +348,16 @@ class SalesController extends Controller
                 // Only one version can become the deal; the other quotations for the same job close.
                 $siblings = $tx->versions()->where('id', '!=', $tx->id)->where('status', 'Quotation');
                 $reopen = $siblings->pluck('id')->all();
-                $closed = $siblings->update(['status' => 'Cancelled']);
+                $closed = $siblings->update(['status' => 'Cancelled', 'cancelled_by' => auth()->id(), 'cancelled_at' => now(),
+                    'cancel_reason' => 'Another version ('.$tx->ref_no.') was confirmed.']);
             }
             if ($next === 'Invoiced') {
                 $tx->invoice_date = $today;
+            }
+            if ($next === 'Cancelled') {
+                $tx->cancelled_by = auth()->id();
+                $tx->cancelled_at = now();
+                $tx->cancel_reason = $reason;
             }
             $tx->save();
 

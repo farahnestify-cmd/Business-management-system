@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class Transaction extends Model
 {
@@ -48,6 +49,11 @@ class Transaction extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function milestones(): HasMany
@@ -150,6 +156,9 @@ class Transaction extends Model
             'soldBy' => (string) $this->sold_by,
             'createdBy' => self::sid($this->created_by),
             'createdByName' => (string) $this->creator?->name,
+            'cancelledByName' => (string) $this->canceller?->name,
+            'cancelledAt' => $this->cancelled_at ? Carbon::parse($this->cancelled_at)->toIso8601String() : null,
+            'cancelReason' => (string) $this->cancel_reason,
             // Written from a staff (sales team) account rather than by the office.
             'fromSales' => $this->creator?->role === 'staff',
             'createdAt' => optional($this->created_at)->toIso8601String(),

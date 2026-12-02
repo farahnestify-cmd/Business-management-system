@@ -1025,7 +1025,7 @@ function renderSales(){
         '<div class="tiny faint">'+fmtDate(txDocDate(t))+(isSuperseded(t) ? ' · superseded' : '')+'</div></td>'+
       '<td class="strong">'+esc(t.clientName||"—")+'<div class="tiny faint">'+esc(t.region||"")+' · '+esc(t.clientType||"")+
         (t.soldBy ? ' · '+esc(t.soldBy) : '')+'</div>'+(t.site ? '<div class="tiny muted">'+esc(t.site)+'</div>' : '')+'</td>'+
-      '<td>'+dealStage(t)+'</td>'+
+      '<td>'+dealStage(t)+(t.status==="Cancelled" && t.cancelReason ? '<div class="tiny faint" title="'+esc(t.cancelReason)+'" style="max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">'+esc(t.cancelReason)+'</div>' : '')+'</td>'+
       '<td class="num">'+inCur(t,txTotal(t))+'</td>'+
       '<td class="num">'+balanceCell(t)+'</td>'+
       '<td>'+(isLive(t) && bal>0.004 && age!=null ? '<span class="pill '+(overdue?"bad":"neutral")+'">'+age+'d</span>' : '<span class="faint tiny">—</span>')+'</td>'+
@@ -1078,6 +1078,7 @@ function openTxIn(id){
       (t.createdByName && t.createdByName!==t.soldBy ? '<div class="kv"><span class="k">Written by</span><span class="v">'+esc(t.createdByName)+'</span></div>' : '')+
       '<div class="kv"><span class="k">Dated</span><span class="v">'+fmtDate(txDocDate(t))+'</span></div>'+
     '</div>'+
+    (t.status==="Cancelled" ? cancelNote(t) : '')+
     '<div class="panel"><div class="table-wrap"><table>'+
       '<thead><tr><th>Item</th><th class="num">Qty</th>'+(showDelivered?'<th class="num">Delivered</th>':'')+'<th class="num">Price</th><th class="num">Total</th></tr></thead>'+
       '<tbody>'+(lines||emptyRow(5,"No items"))+'</tbody></table></div></div>'+
@@ -1186,9 +1187,31 @@ function openTxIn(id){
     });
   });
 }
+/* Who cancelled, when and why, as shown on a cancelled deal. */
+function cancelNote(t){
+  return '<div class="panel" style="padding:12px 14px; border-color:var(--bad); background:var(--bad-wash)">'+
+    '<div class="strong" style="color:var(--bad)">Cancelled'+(t.cancelledByName ? ' by '+esc(t.cancelledByName) : '')+
+      (t.cancelledAt ? ' on '+fmtDate(t.cancelledAt.slice(0,10))+' at '+esc(t.cancelledAt.slice(11,16)) : '')+'</div>'+
+    '<div style="margin-top:4px">'+(t.cancelReason ? esc(t.cancelReason) : '<span class="faint">No reason was recorded (cancelled before reasons were asked for).</span>')+'</div></div>';
+}
+/* Cancelling always asks why; the reason is kept on the deal with who did it and when. */
+function cancelDeal(t){
+  openForm("Cancel "+t.refNo, [
+    {fields:[{id:"cx-reason", label:"Why is it cancelled? (required)", type:"textarea", value:"", placeholder:"Client went with another company, budget cut, duplicate offer…"}]},
+    {note:"The deal stays on record as cancelled, with your name, the time and this reason."+
+      (txPaid(t)>0.004 ? " The client has paid "+inCur(t,txPaid(t))+": it stays in the cash ledger until you record the refund from this deal." : "")}
+  ], function(){
+    var reason=val("cx-reason");
+    if(reason.length<3){ toast("Write why it is cancelled", true); return false; }
+    send("POST", "transactions/"+t.id+"/advance", {status:"Cancelled", reason:reason}, function(res){
+      closeForm(); closeDrawer();
+      toast(t.refNo+" is cancelled", false, res && res.undo);
+    });
+    return false;
+  });
+}
 function advance(t, next){
-  if(next==="Cancelled" && !window.confirm("Cancel "+t.refNo+"? The deal stays on record as cancelled."+
-    (txPaid(t)>0.004 ? "\n\nThe client has paid "+inCur(t,txPaid(t))+". It stays in the cash ledger until you record the refund from this deal." : ""))) return;
+  if(next==="Cancelled") return cancelDeal(t);
   if(next==="Delivered"){
     /* Hands over what is on the shelf; anything short waits on the To deliver list. */
     send("POST", "transactions/"+t.id+"/deliver", {}, function(res){
@@ -3813,7 +3836,8 @@ function workbookSheets(){
   var sheets=[
     ["Deals", state.transactions.map(function(t){ return {"Reference":t.refNo, "Date":txDocDate(t), "Client":t.clientName, "Client type":t.clientType,
       "Region":t.region, "Site":t.site||"", "Sold by":t.soldBy||"", "Stage":t.status, "Currency":txCur(t), "Rate per $1":txRate(t), "Subtotal":r2(txSubtotal(t)), "Discount %":r2(num(t.discountPct)*100), "Discount":r2(txDiscount(t)), "VAT":r2(txVat(t)), "Total":r2(txTotal(t)),
-      "Paid":r2(txPaid(t)), "Balance":r2(txBalance(t)), "Total ($)":r2(toBase(t,txTotal(t))), "Cost of goods ($)":r2(txCOGS(t)), "Margin ($)":r2(txMargin(t)), "Invoiced on":t.invoiceDate||"", "Delivered on":t.deliveredDate||""}; })],
+      "Paid":r2(txPaid(t)), "Balance":r2(txBalance(t)), "Total ($)":r2(toBase(t,txTotal(t))), "Cost of goods ($)":r2(txCOGS(t)), "Margin ($)":r2(txMargin(t)), "Invoiced on":t.invoiceDate||"", "Delivered on":t.deliveredDate||"",
+      "Cancelled by":t.cancelledByName||"", "Cancelled on":(t.cancelledAt||"").slice(0,10), "Why cancelled":t.cancelReason||""}; })],
     ["Deal lines", [].concat.apply([], state.transactions.map(function(t){ return (t.lineItems||[]).map(function(li){
       return {"Reference":t.refNo, "Client":t.clientName, "Stage":t.status, "Item":li.name, "Qty":num(li.qty), "Delivered":num(li.deliveredQty),
         "Unit price":r2(li.unitPrice), "Line total":r2(num(li.qty)*num(li.unitPrice)), "Unit cost":r2(li.costSnapshot)}; }); }))],

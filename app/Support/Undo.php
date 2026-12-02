@@ -72,7 +72,8 @@ class Undo
         }
         $tx->update($d['before']);
         if (! empty($d['reopen'])) {
-            Transaction::whereIn('id', $d['reopen'])->where('status', 'Cancelled')->update(['status' => 'Quotation']);
+            Transaction::whereIn('id', $d['reopen'])->where('status', 'Cancelled')
+                ->update(['status' => 'Quotation', 'cancelled_by' => null, 'cancelled_at' => null, 'cancel_reason' => null]);
         }
 
         return $tx->ref_no.' is back to '.strtolower($d['before']['status']);

@@ -32,7 +32,7 @@ class DataController extends Controller
 
     /** Columns that point at login accounts; accounts are not part of a restore. */
     private const USER_COLUMNS = [
-        'transactions' => 'created_by', 'deliveries' => 'user_id', 'deleted_records' => 'deleted_by',
+        'transactions' => ['created_by', 'cancelled_by'], 'deliveries' => ['user_id'], 'deleted_records' => ['deleted_by'],
     ];
 
     /** The copies kept on the server, and how often an automatic one is made. */
@@ -166,9 +166,10 @@ class DataController extends Controller
                     foreach ($data['tables'][$table] ?? [] as $row) {
                         // Older or newer backups: keep only the columns this version has.
                         $row = array_intersect_key((array) $row, $columns);
-                        $col = self::USER_COLUMNS[$table] ?? null;
-                        if ($col && ! empty($row[$col]) && ! in_array($row[$col], $userIds)) {
-                            $row[$col] = null;
+                        foreach (self::USER_COLUMNS[$table] ?? [] as $col) {
+                            if (! empty($row[$col]) && ! in_array($row[$col], $userIds)) {
+                                $row[$col] = null;
+                            }
                         }
                         // A value over the database's limit (an outsized picture) cannot be kept:
                         // it is left out, and a deleted record carrying one is dropped, so the rest comes back.

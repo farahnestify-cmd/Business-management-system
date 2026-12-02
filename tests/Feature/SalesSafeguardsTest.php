@@ -39,7 +39,7 @@ class SalesSafeguardsTest extends TestCase
     private function moveTo(string $id, string ...$stages): void
     {
         foreach ($stages as $s) {
-            $this->postJson("/api/transactions/$id/advance", ['status' => $s])->assertOk();
+            $this->postJson("/api/transactions/$id/advance", ['status' => $s, 'reason' => $s === 'Cancelled' ? 'Client changed plans' : null])->assertOk();
         }
     }
 
@@ -79,7 +79,7 @@ class SalesSafeguardsTest extends TestCase
         // Nothing on the shelf: refused, nothing changes.
         $this->postJson("/api/transactions/$id/deliver")->assertStatus(422);
         // Part delivered goods cannot be cancelled away.
-        $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled'])->assertStatus(409);
+        $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled', 'reason' => 'Client changed plans'])->assertStatus(409);
 
         $this->product->update(['stock_on_hand' => 4]);
         $this->assertTrue($this->postJson("/api/transactions/$id/deliver")->assertOk()->json('complete'));
@@ -184,5 +184,30 @@ class SalesSafeguardsTest extends TestCase
         $this->actingAs(User::where('role', 'owner')->first());
         $this->deleteJson("/api/payments/{$payment->id}")->assertOk();
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
+    }
+
+    public function test_a_cancellation_records_who_when_and_why(): void
+    {
+        $this->actingAs($owner = User::create(['name' => 'Farah', 'email' => 'f@example.com', 'password' => 'secret123', 'role' => 'owner']));
+        $c = Client::create(['name' => 'C', 'type' => 'End User', 'region' => 'West Bank']);
+        $p = Product::create(['name' => 'Lock', 'category' => 'Door Lock', 'stock_on_hand' => 5]);
+        $id = $this->postJson('/api/transactions', [
+            'clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming', 'date' => '2026-11-01',
+            'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 1, 'unitPrice' => 100]],
+        ])->json('id');
+
+        $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled'])->assertStatus(422);
+        $undo = $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled', 'reason' => 'Went with another installer'])->assertOk()->json('undo');
+
+        $tx = collect($this->getJson('/api/bootstrap')->json('transactions'))->firstWhere('id', $id);
+        $this->assertSame('Farah', $tx['cancelledByName']);
+        $this->assertSame('Went with another installer', $tx['cancelReason']);
+        $this->assertNotNull($tx['cancelledAt']);
+
+        // Undoing the cancellation clears it.
+        $this->postJson("/api/undo/$undo")->assertOk();
+        $tx = collect($this->getJson('/api/bootstrap')->json('transactions'))->firstWhere('id', $id);
+        $this->assertSame('Quotation', $tx['status']);
+        $this->assertSame('', $tx['cancelReason']);
     }
 }

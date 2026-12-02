@@ -39,7 +39,7 @@ class DataSafetyTest extends TestCase
             'clientId' => $c->id, 'region' => '48 Region', 'dealType' => 'Partner', 'serviceType' => 'Without Programming',
             'date' => '2026-11-01', 'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 1, 'unitPrice' => 10]],
         ])->json('id');
-        $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled'])->assertOk();
+        $this->postJson("/api/transactions/$id/advance", ['status' => 'Cancelled', 'reason' => 'Client changed plans'])->assertOk();
 
         $this->deleteJson("/api/clients/{$c->id}")->assertOk();
         $this->assertNull(Client::find($c->id));

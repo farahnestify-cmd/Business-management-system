@@ -38,7 +38,7 @@ class BootstrapController extends Controller
         $api = fn ($rows) => $rows->map->toApi()->values();
         // Below the owner, cost prices never leave the server: they arrive as zero.
         $stock = fn ($rows) => $rows->map(fn ($m) => $owner ? $m->toApi() : array_merge($m->toApi(), ['cost' => 0, 'baseCost' => 0]))->values();
-        $deals = Transaction::with(['items', 'payments', 'milestones.payment', 'creator'])->orderByDesc('created_at')->orderByDesc('id')->get()
+        $deals = Transaction::with(['items', 'payments', 'milestones.payment', 'creator', 'canceller'])->orderByDesc('created_at')->orderByDesc('id')->get()
             ->map(function ($t) use ($owner) {
                 $row = $t->toApi();
                 if (! $owner) {
