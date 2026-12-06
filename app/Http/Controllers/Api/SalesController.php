@@ -134,10 +134,10 @@ class SalesController extends Controller
                 'sold_by' => $data['soldBy'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
-            $transaction->items()->delete();
+            $transaction->items()->get()->each->delete(); // one by one, so undo sees each line
             $transaction->items()->createMany($items);
             // Paid stages are history and stay; the open ones are replaced by what was sent.
-            $transaction->milestones()->whereNull('payment_id')->delete();
+            $transaction->milestones()->whereNull('payment_id')->get()->each->delete();
             $this->saveMilestones($transaction, $data['milestones'] ?? [], (int) $transaction->milestones()->max('position') + 1);
         });
 
@@ -193,8 +193,8 @@ class SalesController extends Controller
             $new->items()->createMany($items);
 
             // Money and the stages it paid follow the job to its newest version.
-            $src->payments()->update(['transaction_id' => $new->id]);
-            $src->milestones()->whereNotNull('payment_id')->update(['transaction_id' => $new->id]);
+            $src->payments()->get()->each->update(['transaction_id' => $new->id]);
+            $src->milestones()->whereNotNull('payment_id')->get()->each->update(['transaction_id' => $new->id]);
             $this->saveMilestones($new, $data['milestones'] ?? [], (int) $new->milestones()->max('position') + 1);
 
             return $new;
@@ -348,8 +348,10 @@ class SalesController extends Controller
                 // Only one version can become the deal; the other quotations for the same job close.
                 $siblings = $tx->versions()->where('id', '!=', $tx->id)->where('status', 'Quotation');
                 $reopen = $siblings->pluck('id')->all();
-                $closed = $siblings->update(['status' => 'Cancelled', 'cancelled_by' => auth()->id(), 'cancelled_at' => now(),
+                $others = $siblings->get();
+                $others->each->update(['status' => 'Cancelled', 'cancelled_by' => auth()->id(), 'cancelled_at' => now(),
                     'cancel_reason' => 'Another version ('.$tx->ref_no.') was confirmed.']);
+                $closed = $others->count();
             }
             if ($next === 'Invoiced') {
                 $tx->invoice_date = $today;

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\BootstrapController;
 use App\Http\Controllers\Api\DataController;
 use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\OfferSetController;
 use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\Api\PurchaseOrderController;
@@ -22,8 +23,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/', AppController::class)->name('app');
 
     // JSON API used by public/assets/js/app.js (session cookie + CSRF header).
-    Route::prefix('api')->group(function () {
+    Route::prefix('api')->middleware('history')->group(function () {
         Route::get('bootstrap', BootstrapController::class);
+        Route::post('history/undo', [HistoryController::class, 'undo']);
+        Route::post('history/redo', [HistoryController::class, 'redo']);
         Route::get('brand/{which}', [SettingsController::class, 'image'])->whereIn('which', ['logo', 'hero']);
         Route::get('images/base/{id}/type/{code}/{i}', [RecordController::class, 'typeImage'])->whereNumber('id')->whereNumber('i');
         Route::get('images/{kind}/{id}', [RecordController::class, 'image'])->whereIn('kind', ['product', 'base', 'cover'])->whereNumber('id');

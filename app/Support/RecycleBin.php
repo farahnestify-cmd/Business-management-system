@@ -117,27 +117,28 @@ class RecycleBin
             }
             $row = self::dropMissingParents($rec->kind, $row);
             $id = DB::table($table)->insertGetId($row);
+            History::noteCreated($table, $id);
 
             foreach ($p['children'] ?? [] as $childTable => $rows) {
                 foreach ($rows as $child) {
                     unset($child['id']);
                     $child['purchase_order_id'] = $id;
-                    DB::table($childTable)->insert($child);
+                    History::noteCreated($childTable, DB::table($childTable)->insertGetId($child));
                 }
             }
 
             $links = $p['links'] ?? [];
             if (! empty($links['transactions'])) {
-                Transaction::whereIn('id', $links['transactions'])->whereNull('client_id')->update(['client_id' => $id]);
+                Transaction::whereIn('id', $links['transactions'])->whereNull('client_id')->get()->each->update(['client_id' => $id]);
             }
             if (! empty($links['clients'])) {
-                Client::whereIn('id', $links['clients'])->whereNull('tier_id')->update(['tier_id' => $id]);
+                Client::whereIn('id', $links['clients'])->whereNull('tier_id')->get()->each->update(['tier_id' => $id]);
             }
             if (! empty($links['payroll_payments'])) {
-                PayrollPayment::whereIn('id', $links['payroll_payments'])->whereNull('employee_id')->update(['employee_id' => $id]);
+                PayrollPayment::whereIn('id', $links['payroll_payments'])->whereNull('employee_id')->get()->each->update(['employee_id' => $id]);
             }
             if (! empty($links['milestones'])) {
-                Milestone::whereIn('id', $links['milestones'])->whereNull('payment_id')->update(['payment_id' => $id]);
+                Milestone::whereIn('id', $links['milestones'])->whereNull('payment_id')->get()->each->update(['payment_id' => $id]);
             }
             // Deleting the expense took its restock back off the shelf; restoring puts it back on.
             if ($rec->kind === 'expense' && ! empty($row['linked_product_id']) && (int) ($row['qty_purchased'] ?? 0) > 0) {

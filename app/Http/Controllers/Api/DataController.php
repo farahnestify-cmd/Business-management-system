@@ -242,7 +242,7 @@ class DataController extends Controller
 
     public function emptyBin()
     {
-        DeletedRecord::query()->delete();
+        DeletedRecord::query()->get()->each->delete();
 
         return response()->json(['ok' => true]);
     }

@@ -426,6 +426,8 @@ function reload(){
       state[k] = d[k] || [];
     });
     state.user = d.user;
+    state.history = d.history || {};
+    showHistory();
     applyRole();
     autoDownloadBackup(d.autoBackup);
     state.settings = Object.assign({}, DEFAULTS, d.settings || {});
@@ -438,6 +440,37 @@ function reload(){
   }).then(function(){ loading = null; });
   return loading;
 }
+/* Undo / Redo at the top: steps back or forward through this person's own changes. */
+function showHistory(){
+  var h=state.history||{};
+  [["hist-undo","undo","Undo"],["hist-redo","redo","Redo"]].forEach(function(x){
+    var b=$(x[0]); if(!b) return;
+    b.disabled=!h[x[1]];
+    b.title = h[x[1]] ? x[2]+": "+h[x[1]]+(x[1]==="undo"?"  (Ctrl+Z)":"  (Ctrl+Y)") : "Nothing to "+x[1];
+  });
+}
+var stepping=false;
+function historyStep(which){
+  if(stepping || !(state.history||{})[which]) return;
+  stepping=true;
+  api("POST", "history/"+which).then(function(res){
+    state.history = res.history || {}; showHistory();
+    return reload().then(function(){ closeDrawer(); toast(res.message || "Done"); });
+  }).catch(function(e){ toast(e.message, true); reload(); })
+    .then(function(){ stepping=false; });
+}
+$("hist-undo").addEventListener("click", function(){ historyStep("undo"); });
+$("hist-redo").addEventListener("click", function(){ historyStep("redo"); });
+document.addEventListener("keydown", function(e){
+  if(!(e.ctrlKey||e.metaKey) || e.altKey) return;
+  var k=e.key.toLowerCase(), which = (k==="z" && !e.shiftKey) ? "undo" : (k==="y" || (k==="z" && e.shiftKey)) ? "redo" : null;
+  if(!which) return;
+  /* Inside a text box, Ctrl+Z belongs to the typing; with a window open, it waits. */
+  var a=document.activeElement, tag=a && a.tagName;
+  if(tag==="INPUT" || tag==="TEXTAREA" || tag==="SELECT" || (a && a.isContentEditable)) return;
+  if(!$("form-overlay").hidden || !$("composer").hidden) return;
+  e.preventDefault(); historyStep(which);
+});
 function startDb(){
   reload();
   /* Other people's changes appear within half a minute. */

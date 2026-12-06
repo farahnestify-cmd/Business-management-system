@@ -118,7 +118,7 @@ class PurchaseOrderController extends Controller
             'notes' => $data['notes'] ?? null,
         ])->save();
 
-        $po->lines()->delete();
+        $po->lines()->get()->each->delete();
         foreach ($data['lines'] as $line) {
             $class = StockItem::classFor($line['kind']);
             $item = $class::find($line['itemId']);

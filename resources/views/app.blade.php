@@ -59,6 +59,12 @@
         <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
         <input id="search" type="text" placeholder="Search anything  ⌘K" autocomplete="off">
       </div>
+      <button class="btn quiet hist" id="hist-undo" type="button" aria-label="Undo" title="Nothing to undo" disabled>
+        <svg viewBox="0 0 20 20"><path d="M7.5 5L3.5 9l4 4"/><path d="M4 9h8a4.5 4.5 0 010 9h-2"/></svg>
+      </button>
+      <button class="btn quiet hist" id="hist-redo" type="button" aria-label="Redo" title="Nothing to redo" disabled>
+        <svg viewBox="0 0 20 20"><path d="M12.5 5l4 4-4 4"/><path d="M16 9H8a4.5 4.5 0 000 9h2"/></svg>
+      </button>
       <button class="btn quiet bell" id="bell" type="button" aria-label="Notifications" title="Notifications">
         <svg viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0110 0v5l1.5 1.5h-13z"/><path d="M8.3 17.5a1.8 1.8 0 003.4 0"/></svg>
         <span class="bell-count" id="bell-count" hidden></span>

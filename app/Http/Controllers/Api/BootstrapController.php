@@ -61,6 +61,7 @@ class BootstrapController extends Controller
 
         return response()->json([
             'user' => $user->toApi(),
+            'history' => HistoryController::state($user->id)['history'],
             'autoBackup' => $autoBackup,
             'settings' => CompanySetting::current()->toApi(),
             'clients' => $api(Client::orderBy('name')->get()),
