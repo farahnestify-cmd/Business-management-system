@@ -657,7 +657,10 @@ $("palette").addEventListener("click", function(e){ if(e.target===$("palette")) 
 document.addEventListener("keydown", function(e){
   if(e.key==="Escape"){
     if(!$("palette").hidden) return closePalette();
-    if(!$("doc-overlay").hidden) return ($("doc-overlay").hidden=true);
+    if(!$("doc-overlay").hidden){
+      if($("doc-overlay").classList.contains("doc-full")) return leaveDocFull(); /* Esc steps out of full screen first */
+      return ($("doc-overlay").hidden=true);
+    }
     if(!$("form-overlay").hidden) return closeForm();
     if(!$("drawer-overlay").hidden) return closeDrawer();
     /* Esc only leaves an empty offer; one with something in it waits for Save or Discard. */
@@ -2175,7 +2178,22 @@ function addDays(iso, n){
   d.setDate(d.getDate()+n);
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 }
-$("doc-close").addEventListener("click", function(){ $("doc-overlay").hidden=true; });
+$("doc-close").addEventListener("click", function(){ leaveDocFull(); $("doc-overlay").hidden=true; });
+/* Full-screen preview: the browser's own full screen where it allows it, the whole window otherwise. */
+function leaveDocFull(){
+  $("doc-overlay").classList.remove("doc-full"); $("doc-full").textContent="Full screen";
+  if(document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function(){});
+}
+$("doc-full").addEventListener("click", function(){
+  if($("doc-overlay").classList.contains("doc-full")) return leaveDocFull();
+  $("doc-overlay").classList.add("doc-full"); $("doc-full").textContent="Exit full screen";
+  var el=$("doc-overlay");
+  if(el.requestFullscreen) el.requestFullscreen().catch(function(){});
+});
+/* Leaving the browser's full screen (Esc) leaves the preview too. */
+document.addEventListener("fullscreenchange", function(){
+  if(!document.fullscreenElement && $("doc-overlay").classList.contains("doc-full")) leaveDocFull();
+});
 /* The browser names a printed PDF after the page title, so the title takes the file name while printing. */
 /* Print sends the very PDF that Download PDF saves, so the paper matches the file exactly and
    the browser adds nothing of its own (no date, title, address or page numbers). */
