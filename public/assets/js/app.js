@@ -14,7 +14,7 @@ var DEFAULTS = {
 
 var state = {
   view:"today", tab:{inventory:"stock", money:"pl"},
-  filters:{sales:"open", contacts:"all", ledger:"all"},
+  filters:{sales:"open", contacts:"all", ledger:"all", projects:"all"},
   clients:[], products:[], bases:[], covers:[], transactions:[], expenses:[], deliveries:[], trash:[], services:[], sets:[], tiers:[], currencies:[], coverTypes:[],
   employees:[], payroll:[], suppliers:[], orders:[], users:[], user:null,
   settings:Object.assign({}, DEFAULTS),
@@ -422,7 +422,7 @@ function api(method, path, body){
 function reload(){
   if(loading) return loading;
   loading = api("GET", "bootstrap").then(function(d){
-    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes"].forEach(function(k){
+    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects"].forEach(function(k){
       state[k] = d[k] || [];
     });
     state.user = d.user;
@@ -528,6 +528,7 @@ var VIEWS = {
   today:{title:"Today", action:{label:"New offer", fn:openComposer}},
   sales:{title:"Sales", action:{label:"New offer", fn:openComposer}},
   inventory:{title:"Inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
+  projects:{title:"Projects", action:{label:"Add project", fn:function(){ editProject(null); }}},
   contacts:{title:"Contacts", action:{label:"Add contact", fn:function(){ editClient(null); }}},
   money:{title:"Money", action:{label:"Add expense", fn:function(){ editExpense(null); }}},
   team:{title:"Team", action:{label:"Add person", fn:function(){ editEmployee(null); }}},
@@ -583,6 +584,7 @@ function wireSegmented(id, onPick){
 }
 wireSegmented("sales-filter", function(v){ state.filters.sales=v; renderSales(); });
 wireSegmented("contacts-filter", function(v){ state.filters.contacts=v; renderContacts(); });
+wireSegmented("projects-filter", function(v){ state.filters.projects=v; renderProjects(); });
 wireSegmented("ledger-filter", function(v){ state.filters.ledger=v; renderLedger(); });
 wireSegmented("inv-tabs", function(v){
   state.tab.inventory=v;
@@ -716,6 +718,9 @@ function searchIndex(){
   state.clients.forEach(function(c){
     out.push({label:c.name, meta:c.type+" · "+c.region, type:"Contact", go:function(){ setView("contacts"); openContact(c.id); }});
   });
+  (state.projects||[]).forEach(function(p){
+    out.push({label:p.name, meta:[projectNumber(p), p.type, projectPlace(p)].filter(Boolean).join(" · "), type:"Project", go:function(){ setView("projects"); openProject(p.id); }});
+  });
   allStockRows().forEach(function(r){
     out.push({label:r.label, meta:money(itemCost(r.item))+" cost", type:"Stock", go:function(){ setView("inventory"); openStockItem(r.kind, r.item); }});
   });
@@ -810,6 +815,7 @@ function render(){
   if(state.view==="sales") renderSales();
   if(state.view==="inventory") renderInventory();
   if(state.view==="contacts") renderContacts();
+  if(state.view==="projects") renderProjects();
   if(state.view==="money") renderMoney();
   if(state.view==="team") renderTeam();
   if(state.view==="reports") renderReports();
@@ -1115,6 +1121,7 @@ function openTxIn(id){
       '<div class="kv"><span class="k">Dated</span><span class="v">'+fmtDate(txDocDate(t))+'</span></div>'+
     '</div>'+
     (t.status==="Cancelled" ? cancelNote(t) : '')+
+    offerProjectHtml(t)+
     '<div class="panel"><div class="table-wrap"><table>'+
       '<thead><tr><th>Item</th><th class="num">Qty</th>'+(showDelivered?'<th class="num">Delivered</th>':'')+'<th class="num">Price</th><th class="num">Total</th></tr></thead>'+
       '<tbody>'+(lines||emptyRow(5,"No items"))+'</tbody></table></div></div>'+
@@ -1178,6 +1185,7 @@ function openTxIn(id){
     }).join(" · ")+(isSuperseded(t) ? ' — a newer version exists' : '')+'</p>' : '');
 
   openDrawer(t.refNo + " · " + (t.clientName||""), html);
+  wireOfferProject(t);
   $("drawer-body").querySelectorAll("[data-adv]").forEach(function(b){
     b.addEventListener("click", function(){
       if(b.dataset.blocked){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }
@@ -1992,7 +2000,7 @@ $("of-save").addEventListener("click", function(){
     clientId:ctx.client.id, region:ctx.region, dealType:ctx.type, serviceType:ctx.service,
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
     site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"),
-    paid:paid, method:val("of-method"), setId:state.offer.setId||null,
+    paid:paid, method:val("of-method"), setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
     milestones:(state.offer.milestones||[]).filter(function(m){ return num(m.amount)>0; })
       .map(function(m){ return {label:m.label, amount:num(m.amount), dueDate:m.dueDate||null}; }),
@@ -2969,6 +2977,212 @@ function editTier(t){
       discountPct:disc/100, targetYear:valNum("tr-target"), active:val("tr-active")==="1"},
       function(){ toast("Tier saved"); });
   }, isNew ? null : function(){ remove("price_tiers", t.id, t.name); });
+}
+/* ============================================================
+   PROJECTS: the place being fitted, linked to its price offers.
+   Its number is its offer's number; its stage is where that offer is.
+   ============================================================ */
+var PROJECT_TYPES=["Apartment","Villa","Building","Office","Shop"];
+function projectById(id){ return byId(state.projects||[], id); }
+/* The offers of a project: the newest version of each. */
+function projectOffers(p){
+  var seen={};
+  return sortBy((state.transactions||[]).filter(function(t){ return t.projectId===p.id && !isSuperseded(t); }), function(t){ return t.createdAt||""; })
+    .filter(function(t){ var r=rootRefOf(t); if(seen[r]) return false; seen[r]=true; return true; });
+}
+/* The offer the project is numbered and staged by: the first one still going, else the first one. */
+function projectMain(p){
+  var offers=projectOffers(p);
+  return offers.filter(isLive)[0] || offers[0] || null;
+}
+function projectNumber(p){ var m=projectMain(p); return m ? rootRefOf(m) : ""; }
+function projectStageName(p){ var m=projectMain(p); return m ? m.status : ""; }
+function projectStage(p){ var m=projectMain(p); return m ? dealStage(m) : '<span class="pill neutral">No offer yet</span>'; }
+function projectPlace(p){ return (p.city ? p.city+" · " : "")+(p.region==="48 Region" ? "48 (Inside)" : "West Bank"); }
+
+var projectF={q:"", region:"", city:"", stage:""};
+function projectFilterOn(){ return Object.keys(projectF).some(function(k){ return !!projectF[k]; }); }
+document.querySelectorAll("[data-pf]").forEach(function(inp){
+  inp.addEventListener("input", function(){ projectF[inp.dataset.pf]=inp.value; renderProjects(); });
+});
+$("pf-clear").addEventListener("click", function(){
+  Object.keys(projectF).forEach(function(k){ projectF[k]=""; });
+  document.querySelectorAll("[data-pf]").forEach(function(inp){ inp.value=""; });
+  renderProjects();
+});
+function projectCities(){
+  var seen={}, out=[];
+  (state.projects||[]).forEach(function(p){ var c=(p.city||"").trim(); if(c && !seen[c.toLowerCase()]){ seen[c.toLowerCase()]=1; out.push(c); } });
+  return out.sort(function(a,b){ return a.localeCompare(b); });
+}
+function renderProjects(){
+  var all=state.projects||[];
+  var citySel=document.querySelector('[data-pf="city"]');
+  citySel.innerHTML='<option value="">All cities</option>'+projectCities().map(function(c){ return '<option>'+esc(c)+'</option>'; }).join("");
+  citySel.value=projectF.city;
+  $("pf-clear").hidden=!projectFilterOn();
+  var going=all.filter(function(p){ var s=projectStageName(p); return s && s!=="Delivered" && s!=="Cancelled"; });
+  $("projects-figs").innerHTML =
+    figure("Projects", String(all.length)) +
+    figure("In progress", String(going.length)) +
+    figure("Without an offer", String(all.filter(function(p){ return !projectMain(p); }).length));
+
+  var f=state.filters.projects, pf=projectF;
+  var rows=all.filter(function(p){ return f==="all" || p.type===f; });
+  var before=rows.length;
+  rows=rows.filter(function(p){
+    if(pf.region && p.region!==pf.region) return false;
+    if(pf.city && (p.city||"").trim().toLowerCase()!==pf.city.toLowerCase()) return false;
+    var st=projectStageName(p);
+    if(pf.stage==="none" ? !!st : (pf.stage && st!==pf.stage)) return false;
+    var c=clientById(p.clientId);
+    return matchesQ(pf.q, [p.name, p.city, p.region, p.type, p.notes, c && c.name, projectNumber(p)].concat(projectOffers(p).map(function(t){ return t.refNo+" "+(t.clientName||"")+" "+(t.site||""); })));
+  });
+  $("pf-count").textContent = projectFilterOn() ? rows.length+" of "+before : "";
+  $("projects-body").innerHTML = rows.length ? rows.map(function(p){
+    var c=clientById(p.clientId), m=projectMain(p), n=projectOffers(p).length;
+    return '<tr class="clickable" data-pj="'+p.id+'">'+
+      '<td class="mono">'+(m ? esc(rootRefOf(m)) : '<span class="faint">—</span>')+(n>1 ? '<div class="tiny faint">+'+(n-1)+' more offer'+(n>2?'s':'')+'</div>' : '')+'</td>'+
+      '<td class="strong">'+esc(p.name)+'</td>'+
+      '<td><span class="pill neutral">'+esc(p.type)+'</span></td>'+
+      '<td class="tiny muted">'+esc(projectPlace(p))+'</td>'+
+      '<td class="tiny">'+esc(c ? c.name : (m ? m.clientName||"" : ""))+'</td>'+
+      '<td>'+projectStage(p)+'</td>'+
+      '<td class="tiny muted" style="max-width:260px">'+(p.notes ? esc(p.notes.length>90 ? p.notes.slice(0,90)+"…" : p.notes) : '<span class="faint">—</span>')+'</td></tr>';
+  }).join("") : emptyRow(7, projectFilterOn()||f!=="all" ? "No project matches." : "No projects yet. Add one, or make one from a price offer.");
+  $("projects-body").querySelectorAll("[data-pj]").forEach(function(r){
+    r.addEventListener("click", function(){ openProject(r.dataset.pj); });
+  });
+}
+function openProject(id){
+  var p=projectById(id); if(!p) return;
+  var c=clientById(p.clientId), offers=projectOffers(p);
+  var html=
+    '<div class="grid g3">'+
+      '<div class="kv"><span class="k">Number</span><span class="v mono">'+esc(projectNumber(p)||"—")+'</span></div>'+
+      '<div class="kv"><span class="k">Stage</span><span class="v">'+projectStage(p)+'</span></div>'+
+      '<div class="kv"><span class="k">Type</span><span class="v">'+esc(p.type)+'</span></div>'+
+      '<div class="kv"><span class="k">Region</span><span class="v">'+esc(p.region==="48 Region" ? "48 (Inside)" : "West Bank")+'</span></div>'+
+      '<div class="kv"><span class="k">City</span><span class="v">'+esc(p.city||"—")+'</span></div>'+
+      '<div class="kv"><span class="k">Client</span><span class="v">'+esc(c ? c.name : "—")+'</span></div>'+
+    '</div>'+
+    '<div class="section"><p class="eyebrow">Notes</p><p class="tiny" style="white-space:pre-wrap">'+(p.notes ? esc(p.notes) : '<span class="faint">No notes.</span>')+'</p></div>'+
+    '<div class="section"><p class="eyebrow">Price offers</p><div class="panel"><div class="table-wrap"><table>'+
+      '<thead><tr><th>Reference</th><th>Client</th><th>Stage</th><th class="num">Total</th><th></th></tr></thead><tbody>'+
+      (offers.length ? offers.map(function(t){
+        return '<tr class="clickable" data-t="'+t.id+'"><td class="mono">'+esc(t.refNo)+'</td><td class="tiny">'+esc(t.clientName||"")+'</td><td>'+dealStage(t)+'</td>'+
+          '<td class="num">'+inCur(t,txTotal(t))+'</td>'+
+          '<td style="width:1%"><button class="btn quiet sm" type="button" data-unlink="'+t.id+'" title="Unlink this offer from the project">Unlink</button></td></tr>';
+      }).join("") : emptyRow(5, "No offer linked yet."))+
+    '</tbody></table></div></div></div>'+
+    '<div style="display:flex; gap:8px; flex-wrap:wrap">'+
+      '<button class="btn sm" type="button" id="pj-edit">Edit project</button>'+
+      '<button class="btn sm" type="button" id="pj-link">Link an existing offer</button>'+
+      '<button class="btn sm primary" type="button" id="pj-offer">New offer for this project</button>'+
+    '</div>';
+  openDrawer(p.name, html);
+  $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
+    r.addEventListener("click", function(e){
+      if(e.target.closest("[data-unlink]")) return;
+      closeDrawer(); setView("sales"); openTx(r.dataset.t);
+    });
+  });
+  $("drawer-body").querySelectorAll("[data-unlink]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var t=byId(state.transactions, b.dataset.unlink);
+      send("POST", "transactions/"+t.id+"/project", {projectId:null}, function(){ openProject(p.id); }, rootRefOf(t)+" unlinked from the project");
+    });
+  });
+  $("pj-edit").addEventListener("click", function(){ closeDrawer(); editProject(p); });
+  $("pj-link").addEventListener("click", function(){ linkOfferToProject(p); });
+  $("pj-offer").addEventListener("click", function(){ closeDrawer(); newOfferForProject(p); });
+}
+/* Offers to choose from: the newest version of each, not already in another project. */
+function linkableOffers(p){
+  var seen={};
+  return sortBy(state.transactions.filter(function(t){ return !isSuperseded(t) && t.projectId!==p.id; }), function(t){ return t.createdAt||""; }, true)
+    .filter(function(t){ var r=rootRefOf(t); if(seen[r]) return false; seen[r]=true; return true; });
+}
+function linkOfferToProject(p){
+  var list=linkableOffers(p);
+  if(!list.length){ toast("There is no other offer to link", true); return; }
+  openForm("Link an offer to "+p.name, [
+    {fields:[{id:"pj-pick", label:"Price offer", type:"select", value:list[0].id, options:list.map(function(t){
+      var other=t.projectId && projectById(t.projectId);
+      return {value:t.id, label:rootRefOf(t)+" · "+(t.clientName||"")+(t.site ? " · "+t.site : "")+" · "+t.status+(other ? "  (now in "+other.name+")" : "")};
+    })}]},
+    {note:"An offer belongs to one project. Choosing one that is in another project moves it here."}
+  ], function(){
+    var t=byId(state.transactions, val("pj-pick")); if(!t) return false;
+    send("POST", "transactions/"+t.id+"/project", {projectId:Number(p.id)}, function(){ openProject(p.id); }, rootRefOf(t)+" linked to "+p.name);
+  });
+}
+function newOfferForProject(p){
+  setView("sales"); openComposer();
+  state.offer.projectId=p.id;
+  if(p.clientId && clientById(p.clientId)){ $("of-client").value=p.clientId; applyClientDiscount(); }
+  if(p.region) $("of-region").value=p.region;
+  if($("of-site") && !$("of-site").value) $("of-site").value=p.name+(p.city ? ", "+p.city : "");
+  $("of-title").textContent="New price offer · project "+p.name;
+  renderComposer();
+}
+/* offer: when the project is made from a price offer, it is filled from it and linked to it. */
+function editProject(p, offer){
+  var isNew=!p;
+  var d=p || {name: offer ? (offer.site || offer.clientName || "") : "", type:"Apartment", region: offer ? offer.region : "West Bank", city:"",
+    clientId: offer ? (offer.clientId||"") : "", notes:""};
+  var clients=[{value:"", label:"—"}].concat(sortBy(state.clients, function(c){ return (c.name||"").toLowerCase(); }).map(function(c){ return {value:c.id, label:c.name}; }));
+  openForm(isNew ? (offer ? "New project from "+rootRefOf(offer) : "Add project") : "Edit project", [
+    {fields:[{id:"pj-name", label:"Project name", value:d.name},
+             {id:"pj-type", label:"Type", type:"select", options:PROJECT_TYPES, value:d.type}]},
+    {fields:[{id:"pj-region", label:"Region", type:"select", options:[{value:"West Bank",label:"West Bank (الضفة)"},{value:"48 Region",label:"48 (الداخل)"}], value:d.region},
+             {id:"pj-city", label:"City (optional)", value:d.city||""}]},
+    {fields:[{id:"pj-client", label:"Client (optional)", type:"select", options:clients, value:d.clientId||""}]},
+    {fields:[{id:"pj-notes", label:"Notes", type:"textarea", value:d.notes||""}]},
+    {note: offer ? "The project takes the number "+rootRefOf(offer)+" and follows that offer's stage." : "The number and the stage come from the price offer linked to the project."}
+  ], function(){
+    if(!val("pj-name")){ toast("Give the project a name", true); return false; }
+    var data={name:val("pj-name"), type:val("pj-type"), region:val("pj-region"), city:val("pj-city")||null,
+      clientId:val("pj-client") ? Number(val("pj-client")) : null, notes:val("pj-notes")||null};
+    if(offer) data.offerId=Number(offer.id);
+    send(isNew ? "POST" : "PUT", "projects"+(isNew ? "" : "/"+p.id), data, function(res){
+      if(offer){ openTx(offer.id); return; }
+      if(state.view!=="projects") setView("projects");
+      openProject(isNew ? res.id : p.id);
+    }, isNew ? "Project saved" : "Project updated");
+  }, isNew ? null : function(){ remove("projects", p.id, p.name); });
+  /* City: the ones already used, offered as you type. */
+  var dl=document.createElement("datalist"); dl.id="pj-cities";
+  dl.innerHTML=projectCities().map(function(c){ return '<option value="'+esc(c)+'">'; }).join("");
+  $("form-body").appendChild(dl); $("pj-city").setAttribute("list","pj-cities");
+}
+/* From the deal: which project the offer is for, or a new one made from it. */
+function offerProjectHtml(t){
+  var p=t.projectId && projectById(t.projectId);
+  return '<div class="panel" style="padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap">'+
+    '<div class="tiny"><span class="muted">Project:</span> '+(p ? '<a href="#" id="tx-proj-open" class="strong">'+esc(p.name)+'</a> <span class="faint">· '+esc(p.type)+' · '+esc(projectPlace(p))+'</span>' : '<span class="faint">not linked</span>')+'</div>'+
+    '<div style="display:flex; gap:6px">'+
+      '<button class="btn sm" type="button" id="tx-proj-link">'+(p ? "Change" : "Link to a project")+'</button>'+
+      (p ? '' : '<button class="btn sm" type="button" id="tx-proj-new">Create project</button>')+
+    '</div></div>';
+}
+function wireOfferProject(t){
+  var p=t.projectId && projectById(t.projectId);
+  if($("tx-proj-open")) $("tx-proj-open").addEventListener("click", function(e){ e.preventDefault(); closeDrawer(); setView("projects"); openProject(p.id); });
+  if($("tx-proj-new")) $("tx-proj-new").addEventListener("click", function(){ editProject(null, t); });
+  if($("tx-proj-link")) $("tx-proj-link").addEventListener("click", function(){
+    var list=sortBy(state.projects||[], function(x){ return (x.name||"").toLowerCase(); });
+    openForm("Project for "+rootRefOf(t), [
+      {fields:[{id:"tx-proj-pick", label:"Project", type:"select", value:t.projectId||"",
+        options:[{value:"", label:"— none —"}].concat(list.map(function(x){ return {value:x.id, label:x.name+" · "+x.type+" · "+projectPlace(x)}; }))}]},
+      {html:'<p class="tiny muted">Not in the list? <a href="#" id="tx-proj-make">Create a new project from this offer</a>.</p>'}
+    ], function(){
+      var v=val("tx-proj-pick");
+      if((v||null)===(t.projectId||null)) return;
+      send("POST", "transactions/"+t.id+"/project", {projectId:v ? Number(v) : null}, function(){ openTx(t.id); }, v ? "Linked to "+projectById(v).name : "Unlinked from the project");
+    });
+    $("tx-proj-make").addEventListener("click", function(e){ e.preventDefault(); closeForm(); editProject(null, t); });
+  });
 }
 /* Search and filters on top of the Everyone / Dealers / … buttons. */
 var contactF={q:"", region:"", tier:"", title:""};

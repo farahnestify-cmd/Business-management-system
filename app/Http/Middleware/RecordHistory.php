@@ -22,6 +22,8 @@ class RecordHistory
         'POST advance' => 'Stage change', 'POST deliver' => 'Delivery', 'POST returns' => 'Return',
         'POST extra' => 'Extra items', 'POST colours' => 'Cover colours', 'POST pay' => 'Payment stage paid',
         'POST refunds' => 'Refund', 'POST revise' => 'New version of an offer',
+        'POST projects' => 'New project', 'PUT projects' => 'Edit project', 'DELETE projects' => 'Delete project',
+        'POST project' => 'Offer linked to a project',
         'POST clients' => 'New contact', 'PUT clients' => 'Edit contact', 'DELETE clients' => 'Delete contact',
         'POST products' => 'New product', 'PUT products' => 'Edit product', 'DELETE products' => 'Delete product',
         'POST bases' => 'New base', 'PUT bases' => 'Edit base', 'DELETE bases' => 'Delete base',

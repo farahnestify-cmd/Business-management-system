@@ -16,6 +16,7 @@ use App\Models\Expense;
 use App\Models\OfferSet;
 use App\Models\PayrollPayment;
 use App\Models\PriceTier;
+use App\Models\Project;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
@@ -69,6 +70,7 @@ class BootstrapController extends Controller
             'bases' => $stock(Base::orderBy('line')->orderBy('name')->get()),
             'covers' => $stock(Cover::orderBy('line')->orderBy('name')->get()),
             'transactions' => $deals,
+            'projects' => $api(Project::orderByDesc('id')->get()),
             'services' => $api(Service::orderBy('name')->get()),
             'sets' => $api(OfferSet::orderBy('name')->get()),
             'tiers' => $api(PriceTier::orderBy('name')->get()),

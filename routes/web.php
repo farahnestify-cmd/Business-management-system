@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\OfferSetController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PurchaseOrderController;
 use App\Http\Controllers\Api\RecordController;
 use App\Http\Controllers\Api\SalesController;
@@ -42,6 +43,10 @@ Route::middleware('auth')->group(function () {
         Route::post('transactions/{transaction}/milestones/{milestone}/pay', [SalesController::class, 'payMilestone']);
         Route::post('transactions/{transaction}/refunds', [SalesController::class, 'refund']);
         Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
+        Route::post('transactions/{transaction}/project', [ProjectController::class, 'linkOffer']);
+        Route::post('projects', [ProjectController::class, 'store']);
+        Route::put('projects/{project}', [ProjectController::class, 'update']);
+        Route::delete('projects/{project}', [ProjectController::class, 'destroy']);
         Route::post('offer_sets', [OfferSetController::class, 'store']);
         Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
         Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);

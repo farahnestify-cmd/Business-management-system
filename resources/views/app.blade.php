@@ -26,6 +26,9 @@
       <button class="nav-btn" data-view="sales">
         <svg viewBox="0 0 20 20"><path d="M5 2.5h7l3.5 3.5v11H5z"/><path d="M11.5 2.5v4h4"/><path d="M8 10.5h5M8 13.5h3.5"/></svg><span class="label">Sales</span><span class="nav-count" id="nav-count-sales"></span>
       </button>
+      <button class="nav-btn" data-view="projects">
+        <svg viewBox="0 0 20 20"><path d="M3.5 17V8.5L10 3.5l6.5 5V17z"/><path d="M8 17v-4.5h4V17"/></svg><span class="label">Projects</span><span class="nav-count" id="nav-count-projects"></span>
+      </button>
       <button class="nav-btn" data-view="inventory">
         <svg viewBox="0 0 20 20"><path d="M3 6.5L10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M3 6.5L10 10l7-3.5M10 10v7"/></svg><span class="label">Inventory</span><span class="nav-count" id="nav-count-inventory"></span>
       </button>
@@ -259,6 +262,34 @@
       </section>
 
       <!-- ============ CONTACTS ============ -->
+      <section class="view" id="view-projects" hidden>
+        <div class="figures three" id="projects-figs"></div>
+        <div class="section">
+          <div class="section-head">
+            <div class="segmented" id="projects-filter">
+              <button type="button" data-f="all" aria-pressed="true">All</button>
+              <button type="button" data-f="Apartment">Apartments</button>
+              <button type="button" data-f="Villa">Villas</button>
+              <button type="button" data-f="Building">Buildings</button>
+              <button type="button" data-f="Office">Offices</button>
+              <button type="button" data-f="Shop">Shops</button>
+            </div>
+          </div>
+          <div class="tbl-tools">
+            <input type="search" data-pf="q" placeholder="Search project, number, city, client, notes…" autocomplete="off">
+            <select data-pf="region" aria-label="Region"><option value="">West Bank and 48</option><option>West Bank</option><option>48 Region</option></select>
+            <select data-pf="city" aria-label="City"></select>
+            <select data-pf="stage" aria-label="Stage"><option value="">Any stage</option><option value="none">No offer yet</option><option>Quotation</option><option>Agreement</option><option>Invoiced</option><option>Delivered</option><option>Cancelled</option></select>
+            <span class="tiny faint" id="pf-count"></span>
+            <button class="btn quiet sm" type="button" id="pf-clear" hidden>Clear filters</button>
+          </div>
+          <div class="panel"><div class="table-wrap"><table>
+            <thead><tr><th>Number</th><th>Project</th><th>Type</th><th>Location</th><th>Client</th><th>Stage</th><th>Notes</th></tr></thead>
+            <tbody id="projects-body"></tbody>
+          </table></div></div>
+        </div>
+      </section>
+
       <section class="view" id="view-contacts" hidden>
         <div class="figures three" id="contacts-figs"></div>
         <div class="section">

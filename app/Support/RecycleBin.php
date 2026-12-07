@@ -15,6 +15,7 @@ use App\Models\OfferSet;
 use App\Models\Payment;
 use App\Models\PayrollPayment;
 use App\Models\PriceTier;
+use App\Models\Project;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
@@ -41,6 +42,7 @@ class RecycleBin
         'supplier' => [Supplier::class, 'Supplier'],
         'service' => [Service::class, 'Service'],
         'offer_set' => [OfferSet::class, 'Offer set'],
+        'project' => [Project::class, 'Project'],
         'price_tier' => [PriceTier::class, 'Price tier'],
         'cover_type' => [CoverType::class, 'Cover type'],
         'currency' => [Currency::class, 'Currency'],
@@ -71,6 +73,9 @@ class RecycleBin
         }
         if ($kind === 'client') {
             $payload['links']['transactions'] = Transaction::where('client_id', $model->id)->pluck('id')->all();
+        }
+        if ($kind === 'project') {
+            $payload['links']['project_offers'] = Transaction::where('project_id', $model->id)->pluck('id')->all();
         }
         if ($kind === 'price_tier') {
             $payload['links']['clients'] = Client::where('tier_id', $model->id)->pluck('id')->all();
@@ -130,6 +135,9 @@ class RecycleBin
             $links = $p['links'] ?? [];
             if (! empty($links['transactions'])) {
                 Transaction::whereIn('id', $links['transactions'])->whereNull('client_id')->get()->each->update(['client_id' => $id]);
+            }
+            if (! empty($links['project_offers'])) {
+                Transaction::whereIn('id', $links['project_offers'])->whereNull('project_id')->get()->each->update(['project_id' => $id]);
             }
             if (! empty($links['clients'])) {
                 Client::whereIn('id', $links['clients'])->whereNull('tier_id')->get()->each->update(['tier_id' => $id]);

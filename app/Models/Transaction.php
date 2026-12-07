@@ -152,6 +152,7 @@ class Transaction extends Model
             'dueDate' => self::d($this->due_date),
             'notes' => (string) $this->notes,
             'site' => (string) $this->site,
+            'projectId' => self::sid($this->project_id),
             'tableTitle' => (string) $this->table_title,
             'soldBy' => (string) $this->sold_by,
             'createdBy' => self::sid($this->created_by),

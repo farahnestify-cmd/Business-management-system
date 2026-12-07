@@ -36,6 +36,7 @@ class SalesController extends Controller
         $data = $request->validate($this->offerRules() + [
             'paid' => 'nullable|numeric|min:0',
             'method' => 'nullable|in:Cash,Bank Transfer,Cheque',
+            'projectId' => 'nullable|integer|exists:projects,id',
         ]);
 
         $client = Client::findOrFail($data['clientId']);
@@ -71,6 +72,7 @@ class SalesController extends Controller
                 'sold_by' => $data['soldBy'] ?? null,
                 'created_by' => auth()->id(),
                 'set_id' => $data['setId'] ?? null,
+                'project_id' => $data['projectId'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
             $tx->items()->createMany($items);
@@ -189,6 +191,7 @@ class SalesController extends Controller
                 'notes' => $data['notes'] ?? null,
                 'created_by' => auth()->id(),
                 'set_id' => $data['setId'] ?? $src->set_id,
+                'project_id' => $src->project_id,
             ]);
             $new->items()->createMany($items);
 
