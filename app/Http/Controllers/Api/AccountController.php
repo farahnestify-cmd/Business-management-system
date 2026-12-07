@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Permissions;
 use App\Support\RecycleBin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -22,7 +23,9 @@ class AccountController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'role' => 'required|in:owner,admin,staff',
+            'permissions' => 'nullable|array',
         ]);
+        $data['permissions'] = Permissions::clean($data['permissions'] ?? null);
         $user = User::create($data);
 
         return response()->json(['id' => (string) $user->id], 201);
@@ -35,7 +38,9 @@ class AccountController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => 'nullable|string|min:8',
             'role' => 'required|in:owner,admin,staff',
+            'permissions' => 'nullable|array',
         ]);
+        $data['permissions'] = Permissions::clean($data['permissions'] ?? null);
         if ($user->isOwner() && $data['role'] !== 'owner' && User::where('role', 'owner')->count() === 1) {
             return response()->json(['message' => 'There must always be at least one owner.'], 409);
         }

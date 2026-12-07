@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\EnsureInstalled;
-use App\Http\Middleware\ManagerOnly;
 use App\Http\Middleware\OwnerOnly;
 use App\Http\Middleware\RecordHistory;
 use Illuminate\Foundation\Application;
@@ -20,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(EnsureInstalled::class);
-        $middleware->alias(['owner' => OwnerOnly::class, 'manager' => ManagerOnly::class, 'history' => RecordHistory::class]);
+        $middleware->alias(['owner' => OwnerOnly::class, 'perm' => \App\Http\Middleware\RequirePermission::class, 'history' => RecordHistory::class]);
         $middleware->redirectGuestsTo(fn () => route('login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -32,44 +32,57 @@ Route::middleware('auth')->group(function () {
         Route::get('images/base/{id}/type/{code}/{i}', [RecordController::class, 'typeImage'])->whereNumber('id')->whereNumber('i');
         Route::get('images/{kind}/{id}', [RecordController::class, 'image'])->whereIn('kind', ['product', 'base', 'cover'])->whereNumber('id');
 
-        Route::post('transactions', [SalesController::class, 'store']);
-        Route::post('transactions/{transaction}/payments', [SalesController::class, 'pay']);
-        Route::put('transactions/{transaction}', [SalesController::class, 'update']);
-        Route::post('transactions/{transaction}/advance', [SalesController::class, 'advance']);
-        Route::post('transactions/{transaction}/deliver', [SalesController::class, 'deliver']);
-        Route::post('transactions/{transaction}/returns', [SalesController::class, 'returnItem']);
-        Route::post('transactions/{transaction}/extra', [SalesController::class, 'deliverExtra']);
-        Route::post('transactions/{transaction}/colours', [SalesController::class, 'chooseColours']);
-        Route::post('transactions/{transaction}/milestones/{milestone}/pay', [SalesController::class, 'payMilestone']);
-        Route::post('transactions/{transaction}/refunds', [SalesController::class, 'refund']);
-        Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
-        Route::post('transactions/{transaction}/project', [ProjectController::class, 'linkOffer']);
-        Route::post('projects', [ProjectController::class, 'store']);
-        Route::put('projects/{project}', [ProjectController::class, 'update']);
-        Route::delete('projects/{project}', [ProjectController::class, 'destroy']);
-        Route::post('offer_sets', [OfferSetController::class, 'store']);
-        Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
-        Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);
+        // Each change needs the right to change that area (see App\Support\Permissions).
+        Route::middleware('perm:sales,2')->group(function () {
+            Route::post('transactions', [SalesController::class, 'store']);
+            Route::post('transactions/{transaction}/payments', [SalesController::class, 'pay']);
+            Route::put('transactions/{transaction}', [SalesController::class, 'update']);
+            Route::post('transactions/{transaction}/advance', [SalesController::class, 'advance']);
+            Route::post('transactions/{transaction}/deliver', [SalesController::class, 'deliver']);
+            Route::post('transactions/{transaction}/returns', [SalesController::class, 'returnItem']);
+            Route::post('transactions/{transaction}/extra', [SalesController::class, 'deliverExtra']);
+            Route::post('transactions/{transaction}/colours', [SalesController::class, 'chooseColours']);
+            Route::post('transactions/{transaction}/milestones/{milestone}/pay', [SalesController::class, 'payMilestone']);
+            Route::post('transactions/{transaction}/refunds', [SalesController::class, 'refund']);
+            Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
+            Route::post('offer_sets', [OfferSetController::class, 'store']);
+            Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
+            Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);
+        });
+        Route::middleware('perm:projects,2')->group(function () {
+            Route::post('transactions/{transaction}/project', [ProjectController::class, 'linkOffer']);
+            Route::post('projects', [ProjectController::class, 'store']);
+            Route::put('projects/{project}', [ProjectController::class, 'update']);
+            Route::delete('projects/{project}', [ProjectController::class, 'destroy']);
+        });
 
         Route::post('account/password', [AccountController::class, 'password']);
         Route::post('undo/{token}', [DataController::class, 'undo'])->where('token', '[A-Za-z0-9]{32}');
 
-        Route::middleware('manager')->group(function () {
+        Route::middleware('perm:settings,2')->group(function () {
             Route::put('settings', [SettingsController::class, 'update']);
             Route::put('brand/{which}', [SettingsController::class, 'saveImage'])->whereIn('which', ['logo', 'hero']);
             Route::delete('brand/{which}', [SettingsController::class, 'removeImage'])->whereIn('which', ['logo', 'hero']);
         });
-
-        // Money and purchasing: the owner only.
-        Route::middleware('owner')->group(function () {
+        Route::middleware('perm:purchasing,2')->group(function () {
             Route::post('purchase_orders', [PurchaseOrderController::class, 'store']);
             Route::put('purchase_orders/{purchaseOrder}', [PurchaseOrderController::class, 'update']);
             Route::post('purchase_orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive']);
             Route::delete('purchase_orders/{purchaseOrder}', [PurchaseOrderController::class, 'destroy']);
+        });
+        Route::middleware('perm:money,2')->group(function () {
             Route::post('expenses', [ExpenseController::class, 'store']);
             Route::put('expenses/{expense}', [ExpenseController::class, 'update']);
             Route::delete('expenses/{expense}', [ExpenseController::class, 'destroy']);
             Route::delete('payments/{payment}', [SalesController::class, 'destroyPayment']);
+        });
+        Route::middleware('perm:team,2')->group(function () {
+            Route::post('payroll_payments', [PayrollController::class, 'store']);
+            Route::delete('payroll_payments/{payrollPayment}', [PayrollController::class, 'destroy']);
+        });
+
+        // Accounts, backups and the bin: the owner only.
+        Route::middleware('owner')->group(function () {
             Route::get('backup', [DataController::class, 'backup']);
             Route::get('backups', [DataController::class, 'backups']);
             Route::post('backups', [DataController::class, 'backupNow']);
@@ -81,8 +94,6 @@ Route::middleware('auth')->group(function () {
             Route::post('deleted/{deletedRecord}/restore', [DataController::class, 'restoreDeleted']);
             Route::delete('deleted/{deletedRecord}', [DataController::class, 'forget']);
             Route::delete('deleted', [DataController::class, 'emptyBin']);
-            Route::post('payroll_payments', [PayrollController::class, 'store']);
-            Route::delete('payroll_payments/{payrollPayment}', [PayrollController::class, 'destroy']);
             Route::post('users', [AccountController::class, 'store']);
             Route::put('users/{user}', [AccountController::class, 'update']);
             Route::delete('users/{user}', [AccountController::class, 'destroy']);

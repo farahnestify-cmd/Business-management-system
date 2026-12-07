@@ -427,6 +427,7 @@ function reload(){
     });
     state.user = d.user;
     state.history = d.history || {};
+    state.permissionAreas = d.permissionAreas || null;
     showHistory();
     applyRole();
     autoDownloadBackup(d.autoBackup);
@@ -502,53 +503,65 @@ function remove(collection, id, what, done){
     "Deleted");
 }
 function isOwner(){ return !!(state.user && state.user.role==="owner"); }
-function isManager(){ return !!(state.user && (state.user.role==="owner" || state.user.role==="admin")); }
-function isSalesRole(){ return !!(state.user && state.user.role==="staff"); }
-function costsVisible(){ return isOwner(); }
+/* What this account may do, area by area: 0 hidden, 1 can see, 2 can see and change (set per account by the owner). */
+function access(area){ return state.user && state.user.access ? num(state.user.access[area]) : 0; }
+function can(area, level){ return access(area) >= (level||1); }
+function costsVisible(){ return can("costs"); }
 var ROLE_LABEL={owner:"Owner", admin:"Admin", staff:"Sales"};
-function allowed(need){ return !need || (need==="owner" ? isOwner() : (need==="manager" ? isManager() : true)); }
+/* data-need="owner", or "area" / "area:2" (2 = may change it). */
+function allowed(need){
+  if(!need) return true;
+  if(need==="owner") return isOwner();
+  var p=need.split(":"); return can(p[0], Number(p[1]||1));
+}
 /* Show each part of the page only to the roles that may use it; the server refuses the rest anyway. */
 function applyRole(){
   if(!state.user) return;
   document.documentElement.setAttribute("data-role", state.user.role);
   document.querySelectorAll("[data-need]").forEach(function(el){ el.hidden = !allowed(el.dataset.need); });
-  $("settings-link").textContent = isManager() ? "Company settings" : "My account";
-  if(!isOwner() && (state.tab.inventory==="orders" || state.tab.inventory==="suppliers")){
+  $("settings-link").textContent = can("settings",2) ? "Company settings" : "My account";
+  if(!can("purchasing") && (state.tab.inventory==="orders" || state.tab.inventory==="suppliers")){
     state.tab.inventory="stock";
     ["stock","orders","suppliers","deliver","services","sets"].forEach(function(k){ $("inv-pane-"+k).hidden = k!=="stock"; });
     $("inv-tabs").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.t==="stock")); });
   }
-  if(!isOwner() && (state.view==="money" || state.view==="team")) setView("today");
+  if(state.view && !viewAllowed(state.view)) setView("today"); else syncPrimary();
 }
+function viewAllowed(name){ return allowed((VIEWS[name]||{}).need); }
 
 /* ============================================================
    10. NAVIGATION
    ============================================================ */
+/* need: who may open the page; action.need: who may use its main button. */
 var VIEWS = {
-  today:{title:"Today", action:{label:"New offer", fn:openComposer}},
-  sales:{title:"Sales", action:{label:"New offer", fn:openComposer}},
-  inventory:{title:"Inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
-  projects:{title:"Projects", action:{label:"Add project", fn:function(){ editProject(null); }}},
-  contacts:{title:"Contacts", action:{label:"Add contact", fn:function(){ editClient(null); }}},
-  money:{title:"Money", action:{label:"Add expense", fn:function(){ editExpense(null); }}},
-  team:{title:"Team", action:{label:"Add person", fn:function(){ editEmployee(null); }}},
-  reports:{title:"Monthly report", action:null},
+  today:{title:"Today", action:{label:"New offer", need:"sales:2", fn:openComposer}},
+  sales:{title:"Sales", need:"sales", action:{label:"New offer", need:"sales:2", fn:openComposer}},
+  inventory:{title:"Inventory", need:"inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
+  projects:{title:"Projects", need:"projects", action:{label:"Add project", need:"projects:2", fn:function(){ editProject(null); }}},
+  contacts:{title:"Contacts", need:"contacts", action:{label:"Add contact", need:"contacts:2", fn:function(){ editClient(null); }}},
+  money:{title:"Money", need:"money", action:{label:"Add expense", need:"money:2", fn:function(){ editExpense(null); }}},
+  team:{title:"Team", need:"team", action:{label:"Add person", need:"team:2", fn:function(){ editEmployee(null); }}},
+  reports:{title:"Monthly report", need:"reports", action:null},
   settings:{title:"Company settings", action:null}
 };
 function setView(name){
-  if(state.user && !isOwner() && (name==="money" || name==="team" || name==="reports")) name="today";
+  if(state.user && !viewAllowed(name)) name="today";
   state.view = name;
   document.querySelectorAll(".view").forEach(function(v){ v.hidden = (v.id !== "view-"+name); });
   document.querySelectorAll(".nav-btn").forEach(function(b){ b.setAttribute("aria-current", String(b.dataset.view===name)); });
   var cfg = VIEWS[name] || VIEWS.today;
   $("view-title").textContent = cfg.title;
-  var pa = $("primary-action");
-  if(cfg.action){ pa.hidden=false; pa.textContent=cfg.action.label; pa.onclick=cfg.action.fn; } else { pa.hidden=true; }
-  if(name==="inventory") syncInventoryAction();
-  if(name==="settings") $("view-title").textContent = isManager() ? "Company settings" : "My account";
+  syncPrimary();
+  if(name==="settings") $("view-title").textContent = can("settings",2) ? "Company settings" : "My account";
   if(name==="settings") backupsLoaded=false; /* the list is fetched fresh each time the page is opened */
   window.scrollTo(0,0);
   render();
+}
+/* The page's main button, shown only to accounts that may use it. */
+function syncPrimary(){
+  var cfg = VIEWS[state.view] || VIEWS.today, pa = $("primary-action");
+  if(cfg.action && (!state.user || allowed(cfg.action.need))){ pa.hidden=false; pa.textContent=cfg.action.label; pa.onclick=cfg.action.fn; } else { pa.hidden=true; }
+  if(state.view==="inventory") syncInventoryAction();
 }
 function syncInventoryAction(){
   var pa=$("primary-action");
@@ -558,7 +571,7 @@ function syncInventoryAction(){
   else if(state.tab.inventory==="sets"){ pa.textContent="New offer"; pa.onclick=function(){ openComposer(); }; }
   else { pa.textContent="Add product"; pa.onclick=function(){ editStock("product", null); }; }
   /* The catalogue is kept by owners and admins. */
-  if(state.user && !isManager() && state.tab.inventory!=="sets") pa.hidden=true;
+  if(state.user && !can(state.tab.inventory==="sets" ? "sales" : (state.tab.inventory==="orders" ? "purchasing" : "inventory"), 2)) pa.hidden=true;
   else if(state.view==="inventory") pa.hidden=false;
 }
 document.querySelectorAll(".nav-btn").forEach(function(b){
@@ -637,9 +650,21 @@ function openForm(title, groups, onSave, onDelete){
   }).join("");
   formSave = onSave;
   setFormDelete(onDelete);
+  $("form-save").hidden = false;
   $("form-overlay").hidden = false;
   var first = $("form-body").querySelector("input,select,textarea"); if(first) first.focus();
 }
+/* An account that may only look: the same form, nothing to change or save. */
+function formReadOnly(){
+  $("form-body").querySelectorAll("input,select,textarea,button").forEach(function(el){ el.disabled=true; });
+  $("form-save").hidden = true; setFormDelete(null);
+  $("form-title").textContent += " · view only";
+}
+function viewOnlyUnless(area, fn){
+  return function(){ var r=fn.apply(this, arguments); if(!can(area,2)) formReadOnly(); return r; };
+}
+/* Take out of a panel the buttons this account may not use. */
+function dropEls(root, selector){ (typeof root==="string" ? $(root) : root).querySelectorAll(selector).forEach(function(el){ el.remove(); }); }
 function closeForm(){ $("form-overlay").hidden = true; formSave = null; setFormDelete(null); }
 function setFormDelete(fn){ formDelete = fn || null; $("form-delete").hidden = !formDelete; }
 $("form-delete").addEventListener("click", function(){ if(formDelete) formDelete(); });
@@ -928,9 +953,10 @@ function buildQueue(){
 function renderToday(){
   var mk=thisMonth(), pl=plForMonth(mk);
   var live=state.transactions.filter(isLive);
-  /* The owner reads these money figures on the Money page; the others keep theirs here. */
-  $("today-figs").hidden = costsVisible();
-  $("today-figs").innerHTML = costsVisible() ? "" :
+  /* Whoever has the Money page reads these figures there; the sales side keeps them here. */
+  var figsHere = can("sales") && !can("money");
+  $("today-figs").hidden = !figsHere;
+  $("today-figs").innerHTML = !figsHere ? "" :
     figure("Collected in "+monthShort(mk), money0(pl.collected)) +
     figure("Outstanding from clients", money0(outstandingTotal())) +
     figure("In the pipeline", money0(sum(live.filter(function(t){ return (t.status==="Quotation" || t.status==="Agreement") && !isSuperseded(t); }), baseOf(txTotal)))) +
@@ -948,7 +974,7 @@ function renderToday(){
   });
 
   /* The month's profit and loss is built from cost prices: the owner's view only. */
-  $("month-summary").closest(".panel").hidden = !costsVisible();
+  $("month-summary").closest(".panel").hidden = !(costsVisible() && can("money"));
   $("month-summary").innerHTML =
     '<div style="display:flex; flex-direction:column; gap:11px">' +
     [["Sales invoiced", money(pl.sales)],
@@ -1146,7 +1172,7 @@ function openTxIn(id){
     '<div class="section"><p class="eyebrow">Payments</p><div class="panel"><div class="table-wrap"><table><tbody>'+
       (pays.length ? pays.map(function(p){
         return '<tr><td>'+fmtDate(p.date)+'</td><td>'+esc(p.type||"Payment")+'</td><td>'+esc(p.method||"")+'</td><td class="num">'+money(p.amount)+'</td>'+
-          (isOwner() && p.id ? '<td style="width:1%"><button class="btn quiet sm" type="button" data-delpay="'+p.id+'" aria-label="Delete payment">×</button></td>' : '')+'</tr>';
+          (can("money",2) && p.id ? '<td style="width:1%"><button class="btn quiet sm" type="button" data-delpay="'+p.id+'" aria-label="Delete payment">×</button></td>' : '')+'</tr>';
       }).join("") : emptyRow(4,"Nothing received yet."))+
     '</tbody></table></div></div></div>'+
     (due>0.004 || owed>0.004 ?
@@ -1187,6 +1213,11 @@ function openTxIn(id){
 
   openDrawer(t.refNo + " · " + (t.clientName||""), html);
   wireOfferProject(t);
+  if(!can("sales",2)){
+    var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
+    dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"])');
+  }
+  if(!can("projects",2)) dropEls("drawer-body", "#tx-proj-link, #tx-proj-new");
   $("drawer-body").querySelectorAll("[data-adv]").forEach(function(b){
     b.addEventListener("click", function(){
       if(b.dataset.blocked){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }
@@ -2348,10 +2379,10 @@ function renderCoverTypes(){
   filterCount("ctypes", rows.length, all.length);
   $("inv-ctypes").innerHTML = rows.length ? rows.map(function(ct){
     var n=state.covers.filter(function(c){ return c.line===ct.code; }).length;
-    return '<tr class="'+(isManager()?"clickable":"")+'" data-ct="'+ct.id+'"><td class="mono strong">'+esc(ct.code)+'</td><td>'+esc(ct.name||"")+'</td>'+
+    return '<tr class="'+(can("inventory",2)?"clickable":"")+'" data-ct="'+ct.id+'"><td class="mono strong">'+esc(ct.code)+'</td><td>'+esc(ct.name||"")+'</td>'+
       '<td class="num">+'+usd(ct.addOnEndUser)+'</td><td class="num">+'+usd(ct.addOnDealer)+'</td><td class="num">'+n+'</td></tr>';
   }).join("") : emptyRow(5, all.length ? "Nothing matches the search." : "No cover types yet — add Q, S… to offer a base by type.");
-  if(isManager()) $("inv-ctypes").querySelectorAll("[data-ct]").forEach(function(r){
+  if(can("inventory",2)) $("inv-ctypes").querySelectorAll("[data-ct]").forEach(function(r){
     r.addEventListener("click", function(){ editCoverType(byId(state.coverTypes, r.dataset.ct)); });
   });
 }
@@ -2539,7 +2570,7 @@ function openStockItem(kind, item){
           '<td class="mono tiny">'+esc(r.ref)+'</td><td class="num strong" style="color:'+(r.qty<0?"var(--bad)":"var(--good)")+'">'+(r.qty>0?"+":"")+r.qty+'</td></tr>';
       }).join("") : emptyRow(4,"No movements recorded yet."))+
     '</tbody></table></div></div></div>'+
-    (isManager() ? '<div style="display:flex; gap:8px"><button class="btn sm" type="button" id="si-edit">Edit item</button></div>' : '');
+    (can("inventory",2) ? '<div style="display:flex; gap:8px"><button class="btn sm" type="button" id="si-edit">Edit item</button></div>' : '');
   openDrawer(item.name, html);
   $("drawer-body").querySelectorAll("[data-go]").forEach(function(r){
     r.addEventListener("click", function(){ go[Number(r.dataset.go)](); });
@@ -2883,11 +2914,11 @@ function renderServices(){
   var used={};
   state.transactions.forEach(function(t){ (t.lineItems||[]).forEach(function(li){ if(li.serviceId) used[li.serviceId]=(used[li.serviceId]||0)+1; }); });
   $("svc-body").innerHTML = state.services.length ? state.services.map(function(sv){
-    return '<tr class="'+(isManager()?"clickable":"")+'" data-svc="'+sv.id+'"><td class="strong">'+esc(sv.name)+'</td><td class="tiny muted">'+esc(sv.unit||"")+'</td>'+
+    return '<tr class="'+(can("inventory",2)?"clickable":"")+'" data-svc="'+sv.id+'"><td class="strong">'+esc(sv.name)+'</td><td class="tiny muted">'+esc(sv.unit||"")+'</td>'+
       '<td class="num">'+money(sv.rate)+'</td><td class="num">'+(used[sv.id]||'<span class="faint">—</span>')+'</td>'+
       '<td>'+(sv.active!==false ? '<span class="pill good">Offered</span>' : '<span class="pill neutral">Retired</span>')+'</td></tr>';
-  }).join("") : emptyRow(5, isManager() ? "No services yet — add installation, programming, site visits…" : "No services listed yet.");
-  if(isManager()) $("svc-body").querySelectorAll("[data-svc]").forEach(function(r){
+  }).join("") : emptyRow(5, can("inventory",2) ? "No services yet — add installation, programming, site visits…" : "No services listed yet.");
+  if(can("inventory",2)) $("svc-body").querySelectorAll("[data-svc]").forEach(function(r){
     r.addEventListener("click", function(){ editService(byId(state.services, r.dataset.svc)); });
   });
 }
@@ -2958,7 +2989,7 @@ function renderTiers(){
       '<td class="num">'+(tgt>0?money0(tgt)+' <span class="tiny faint">('+Math.round(billed/tgt*100)+'%)</span>':'<span class="faint">—</span>')+'</td></tr>';
   }).join("") : emptyRow(6,"No tiers yet. Without one, a contact is priced by its type.");
   $("tiers-body").querySelectorAll("[data-tier]").forEach(function(r){
-    r.addEventListener("click", function(){ if(isManager()) editTier(tierById(r.dataset.tier)); });
+    r.addEventListener("click", function(){ if(can("settings",2)) editTier(tierById(r.dataset.tier)); });
   });
 }
 function editTier(t){
@@ -3117,9 +3148,11 @@ function openProject(id){
       '<button class="btn sm primary" type="button" id="pj-offer">New offer for this project</button>'+
     '</div>';
   openDrawer(p.name, html);
+  if(!can("projects",2)) dropEls("drawer-body", "#pj-edit, #pj-link, #pj-next, #pj-back, [data-unlink]");
+  if(!can("sales",2)) dropEls("drawer-body", "#pj-offer");
   $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
     r.addEventListener("click", function(e){
-      if(e.target.closest("[data-unlink]")) return;
+      if(e.target.closest("[data-unlink]") || !can("sales")) return;
       closeDrawer(); setView("sales"); openTx(r.dataset.t);
     });
   });
@@ -3129,7 +3162,7 @@ function openProject(id){
       send("POST", "transactions/"+t.id+"/project", {projectId:null}, function(){ openProject(p.id); }, rootRefOf(t)+" unlinked from the project");
     });
   });
-  $("pj-edit").addEventListener("click", function(){ closeDrawer(); editProject(p); });
+  if($("pj-edit")) $("pj-edit").addEventListener("click", function(){ closeDrawer(); editProject(p); });
   if($("pj-next")) $("pj-next").addEventListener("click", function(){
     var s=projectNextStage(p); setProjectStage(p, s, p.name+" moved to "+s);
   });
@@ -3137,8 +3170,8 @@ function openProject(id){
     var i=WORK_STAGES.indexOf(p.workStage), s=i>0 ? WORK_STAGES[i-1] : null;
     setProjectStage(p, s, p.name+" is back at "+(s||"Delivered"));
   });
-  $("pj-link").addEventListener("click", function(){ linkOfferToProject(p); });
-  $("pj-offer").addEventListener("click", function(){ closeDrawer(); newOfferForProject(p); });
+  if($("pj-link")) $("pj-link").addEventListener("click", function(){ linkOfferToProject(p); });
+  if($("pj-offer")) $("pj-offer").addEventListener("click", function(){ closeDrawer(); newOfferForProject(p); });
 }
 /* Offers to choose from: the newest version of each, not already in another project. */
 function linkableOffers(p){
@@ -3201,6 +3234,7 @@ function editProject(p, offer){
 }
 /* From the deal: which project the offer is for, or a new one made from it. */
 function offerProjectHtml(t){
+  if(!can("projects")) return "";
   var p=t.projectId && projectById(t.projectId);
   return '<div class="panel" style="padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap">'+
     '<div class="tiny"><span class="muted">Project:</span> '+(p ? '<a href="#" id="tx-proj-open" class="strong">'+esc(p.name)+'</a> <span class="faint">· '+esc(p.type)+' · '+esc(projectPlace(p))+'</span>' : '<span class="faint">not linked</span>')+'</div>'+
@@ -3312,11 +3346,13 @@ function openContact(id){
     '<div style="display:flex; gap:8px"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
       '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button></div>';
   openDrawer(c.name, html);
+  if(!can("contacts",2)) dropEls("drawer-body", "#c-edit");
+  if(!can("sales",2)) dropEls("drawer-body", "#c-offer");
   $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
-    r.addEventListener("click", function(){ closeDrawer(); setView("sales"); openTx(r.dataset.t); });
+    r.addEventListener("click", function(){ if(!can("sales")) return; closeDrawer(); setView("sales"); openTx(r.dataset.t); });
   });
-  $("c-edit").addEventListener("click", function(){ closeDrawer(); editClient(c); });
-  $("c-offer").addEventListener("click", function(){
+  if($("c-edit")) $("c-edit").addEventListener("click", function(){ closeDrawer(); editClient(c); });
+  if($("c-offer")) $("c-offer").addEventListener("click", function(){
     closeDrawer(); openComposer();
     $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; applyClientDiscount(); renderComposer();
   });
@@ -3594,6 +3630,7 @@ function renderTeam(){
           : '<button class="btn sm primary" data-pay="'+e.id+'">Mark paid</button> <button class="btn quiet sm" data-emp="'+e.id+'">Edit</button>')+
       '</td></tr>';
   }).join("") : emptyRow(5, state.employees.length ? "Nobody matches the search." : "Nobody added yet. If you are staff rather than the owner, this page stays empty by design.");
+  if(!can("team",2)) dropEls("payroll-body", "[data-pay]");
   $("payroll-body").querySelectorAll("[data-pay]").forEach(function(b){
     b.addEventListener("click", function(){ payEmployee(b.dataset.pay); });
   });
@@ -3644,7 +3681,7 @@ function renderBrandImages(){
   [["logo","s-logo-box","Logo"],["hero","s-hero-box","Picture"]].forEach(function(x){
     var url=state.settings[x[0]], box=$(x[1]); if(!box) return;
     box.innerHTML=(url ? '<img src="'+esc(url)+'" alt="'+x[2]+'">' : '<span class="tiny faint">None yet</span>')+
-      (isOwner() ? '<button class="btn sm" type="button" data-up="'+x[0]+'">'+(url?"Replace":"Upload")+'</button>'+
+      (can("settings",2) ? '<button class="btn sm" type="button" data-up="'+x[0]+'">'+(url?"Replace":"Upload")+'</button>'+
         (url ? '<button class="btn quiet sm" type="button" data-rm="'+x[0]+'">Remove</button>' : '') : '');
   });
   document.querySelectorAll("[data-up]").forEach(function(b){ b.onclick=function(){ brandTarget=b.dataset.up; $("s-image-file").value=""; $("s-image-file").click(); }; });
@@ -3713,7 +3750,7 @@ function editCurrency(c){
 $("cur-add").addEventListener("click", function(){ editCurrency(null); });
 function renderSettings(){
   renderBrandImages();
-  if(isManager()) renderCurrencies();
+  if(can("settings",2)) renderCurrencies();
   if(settingsDirty) return;
   var s=state.settings;
   var map={"s-name":s.name,"s-tagline":s.tagline,"s-phone":s.phone,"s-email":s.email,"s-website":s.website,
@@ -3859,8 +3896,8 @@ function alertsNow(){
         (incomingFor(r.kind, r.item.id)>0 ? " · "+incomingFor(r.kind, r.item.id)+" on the way" : ""),
       go:function(){ setView("inventory"); openStockItem(r.kind, r.item); }});
   });
-  /* Money is for the owner and admins. */
-  if(isManager()) state.transactions.forEach(function(t){
+  /* Payments falling due: for whoever sees money, and admins. */
+  if(can("money") || (state.user && state.user.role==="admin")) state.transactions.forEach(function(t){
     if(!isLive(t) || t.status==="Quotation" || isSuperseded(t)) return;
     var ms=t.milestones||[];
     var push=function(key, due, label, amount){
@@ -4171,7 +4208,7 @@ function workbookSheets(){
     ["Profit and loss", monthKeys(12).map(plForMonth).map(function(m){ return {"Month":monthLabel(m.key), "Sales":r2(m.sales), "Cost of goods":r2(m.cogs),
       "Gross margin":r2(m.gross), "Expenses":r2(m.expenses), "Salaries":r2(m.payroll), "Net":r2(m.net), "Collected":r2(m.collected)}; })]
   ];
-  if(isOwner()){
+  if(can("team")){
     sheets.push(["Payroll", state.payroll.map(function(p){ return {"Month":p.month, "Person":p.employeeName, "Paid on":p.paidDate||"", "Method":p.method, "Amount":r2(p.amount)}; })]);
     sheets.push(["Team", state.employees.map(function(e){ return {"Name":e.name, "Role":e.role, "Monthly salary":r2(e.monthlySalary), "Active":e.active!==false ? "yes" : "no"}; })]);
   }
@@ -4194,26 +4231,76 @@ function renderAccounts(){
   if(!isOwner()) return;
   $("acc-body").innerHTML = state.users.length ? state.users.map(function(u){
     return '<tr class="clickable" data-u="'+u.id+'"><td class="strong">'+esc(u.name)+'</td><td class="mono tiny">'+esc(u.email)+'</td>'+
-      '<td><span class="pill '+(u.role==="owner"?"accent":(u.role==="admin"?"info":"neutral"))+'">'+esc(ROLE_LABEL[u.role]||u.role)+'</span></td></tr>';
+      '<td><span class="pill '+(u.role==="owner"?"accent":(u.role==="admin"?"info":"neutral"))+'">'+esc(ROLE_LABEL[u.role]||u.role)+'</span>'+
+        (u.role!=="owner" && u.permissions ? ' <span class="pill warn" title="Access adjusted for this person">custom</span>' : '')+'</td></tr>';
   }).join("") : emptyRow(3,"No accounts.");
   $("acc-body").querySelectorAll("[data-u]").forEach(function(r){
     r.addEventListener("click", function(){ editAccount(byId(state.users, r.dataset.u)); });
   });
 }
+var LEVEL_LABEL={0:"Hidden", 1:"View", 2:"Edit"};
+/* The access table: one row per area, Hidden / View / View and change. */
+function permsTableHtml(){
+  var pa=state.permissionAreas; if(!pa) return "";
+  return '<p class="eyebrow" style="margin-top:6px">What this account can see and change</p>'+
+    '<div class="panel"><div class="table-wrap"><table id="u-perms"><tbody>'+
+    pa.areas.map(function(a){
+      return '<tr><td>'+esc(a.label)+'</td><td style="text-align:right; white-space:nowrap"><div class="segmented" data-area="'+a.key+'" style="display:inline-flex; flex-wrap:nowrap">'+
+        a.levels.map(function(l){ return '<button type="button" data-l="'+l+'">'+esc(a.key==="costs" && l===1 ? "Show" : LEVEL_LABEL[l])+'</button>'; }).join("")+
+        '</div></td></tr>';
+    }).join("")+'</tbody></table></div></div>'+
+    '<p class="tiny muted" id="u-perms-note"></p>';
+}
+function setPerms(levels){
+  document.querySelectorAll("#u-perms [data-area]").forEach(function(seg){
+    var v=num(levels[seg.dataset.area]);
+    seg.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(num(b.dataset.l)===v)); });
+  });
+}
+function readPerms(){
+  var out={};
+  document.querySelectorAll("#u-perms [data-area]").forEach(function(seg){
+    var on=seg.querySelector('[aria-pressed="true"]'); out[seg.dataset.area]=on ? num(on.dataset.l) : 0;
+  });
+  return out;
+}
+function presetFor(role){
+  var pa=state.permissionAreas||{areas:[], presets:{}};
+  if(role==="owner"){ var all={}; pa.areas.forEach(function(a){ all[a.key]=Math.max.apply(null, a.levels); }); return all; }
+  return Object.assign({}, pa.presets[role] || pa.presets.staff || {});
+}
+function samePerms(a, b){ return Object.keys(a).every(function(k){ return num(a[k])===num(b[k]); }); }
 function editAccount(u){
   var isNew=!u; var d=u||{name:"", email:"", role:"staff"};
   openForm((isNew?"Add":"Edit")+" account", [
     {fields:[{id:"u-name", label:"Name", value:d.name}, {id:"u-email", label:"Email", type:"email", value:d.email}]},
-    {fields:[{id:"u-role", label:"Role", type:"select", options:[{value:"staff", label:"Sales"},{value:"admin", label:"Admin"},{value:"owner", label:"Owner"}], value:d.role},
+    {fields:[{id:"u-role", label:"Starting point", type:"select", options:[{value:"staff", label:"Sales"},{value:"admin", label:"Admin"},{value:"owner", label:"Owner (everything)"}], value:d.role},
              {id:"u-pass", label:isNew?"Password":"New password (leave empty to keep)", type:"password", value:""}]},
-    {note:"Sales: offers, deals, contacts and stock levels. Admin: also the catalogue and company settings. Owner: everything, including cost prices, money, purchasing, payroll and accounts."}
+    {html: permsTableHtml()}
   ], function(){
     if(!val("u-name") || !val("u-email")){ toast("Name and email are required", true); return false; }
     if(isNew && val("u-pass").length<8){ toast("Password needs at least 8 characters", true); return false; }
     var data={name:val("u-name"), email:val("u-email"), role:val("u-role")};
+    /* Left as the starting point gives, the account follows it; changed, it keeps its own. */
+    var perms=readPerms();
+    data.permissions = (data.role==="owner" || samePerms(perms, presetFor(data.role))) ? null : perms;
     if(val("u-pass")) data.password=$("u-pass").value;
     save("users", isNew?null:u.id, data, function(){ toast("Account saved"); });
   }, (isNew || (state.user && u.id===state.user.id)) ? null : function(){ remove("users", u.id, "the account for "+u.name); });
+  if(!$("u-perms")) return;
+  var syncOwner=function(){
+    var owner=val("u-role")==="owner";
+    $("u-perms").querySelectorAll("button").forEach(function(b){ b.disabled=owner; });
+    $("u-perms-note").textContent = owner ? "An owner sees and changes everything, and alone manages accounts, backups and the bin."
+      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
+  };
+  setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role));
+  syncOwner();
+  $("u-role").addEventListener("change", function(){ setPerms(presetFor(val("u-role"))); syncOwner(); });
+  $("u-perms").addEventListener("click", function(e){
+    var b=e.target.closest("button[data-l]"); if(!b || b.disabled) return;
+    b.parentNode.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x===b)); });
+  });
 }
 $("acc-add").addEventListener("click", function(){ editAccount(null); });
 $("pw-save").addEventListener("click", function(){
@@ -4227,6 +4314,19 @@ $("pw-save").addEventListener("click", function(){
 /* ============================================================
    24. BOOT
    ============================================================ */
+/* Editors open read-only for an account that may only look at that area. */
+editClient = viewOnlyUnless("contacts", editClient);
+editProject = viewOnlyUnless("projects", editProject);
+editStock = viewOnlyUnless("inventory", editStock);
+editCoverType = viewOnlyUnless("inventory", editCoverType);
+editService = viewOnlyUnless("inventory", editService);
+editSet = viewOnlyUnless("sales", editSet);
+editOrder = viewOnlyUnless("purchasing", editOrder);
+editSupplier = viewOnlyUnless("purchasing", editSupplier);
+editTier = viewOnlyUnless("settings", editTier);
+editCurrency = viewOnlyUnless("settings", editCurrency);
+editExpense = viewOnlyUnless("money", editExpense);
+editEmployee = viewOnlyUnless("team", editEmployee);
 setSync(false, "Connecting");
 wireAddButtons();
 applyBrand();

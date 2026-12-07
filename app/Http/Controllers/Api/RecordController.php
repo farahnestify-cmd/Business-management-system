@@ -45,13 +45,13 @@ class RecordController extends Controller
         'notes' => ['notes', 'nullable|string|max:5000'],
     ];
 
-    /** collection => [model, who may write it (any | manager | owner), field map (api => [column, rules])] */
+    /** collection => [model, the area whose "change" right it needs, field map (api => [column, rules])] */
     private function config(string $collection): array
     {
         $name = ['name' => ['name', 'required|string|max:255']];
 
         return match ($collection) {
-            'clients' => [Client::class, 'any', $name + [
+            'clients' => [Client::class, 'contacts', $name + [
                 'salutation' => ['salutation', 'nullable|in:Mr.,Mrs.,Ms.'],
                 'type' => ['type', 'required|in:End User,Dealer,Partner'],
                 'tierId' => ['tier_id', 'nullable|integer|exists:price_tiers,id'],
@@ -61,54 +61,54 @@ class RecordController extends Controller
                 'email' => ['email', 'nullable|string|max:255'],
                 'notes' => ['notes', 'nullable|string|max:5000'],
             ]],
-            'products' => [Product::class, 'manager', $name + [
+            'products' => [Product::class, 'inventory', $name + [
                 'imageData' => ['image_data', 'nullable|string|max:3000000'],
                 'category' => ['category', 'required|string|max:40'],
             ] + self::PRICE_BOOK + self::STOCK],
-            'bases' => [Base::class, 'manager', $name + [
+            'bases' => [Base::class, 'inventory', $name + [
                 'imageData' => ['image_data', 'nullable|string|max:3000000'],
                 'typeImages' => ['type_images', 'nullable|array|max:20'],
                 'line' => ['line', 'nullable|string|max:40'],
             ] + self::PRICE_BOOK + self::STOCK],
-            'covers' => [Cover::class, 'manager', $name + [
+            'covers' => [Cover::class, 'inventory', $name + [
                 'imageData' => ['image_data', 'nullable|string|max:3000000'],
                 'line' => ['line', 'nullable|string|max:40'],
                 'color' => ['color', 'nullable|string|max:60'],
                 'finish' => ['finish', 'required|in:Glossy,Matte'],
                 'priceAddOn' => ['price_add_on', 'numeric|min:0'],
             ] + self::STOCK],
-            'suppliers' => [Supplier::class, 'owner', $name + [
+            'suppliers' => [Supplier::class, 'purchasing', $name + [
                 'contact' => ['contact', 'nullable|string|max:255'],
                 'phone' => ['phone', 'nullable|string|max:60'],
                 'email' => ['email', 'nullable|string|max:255'],
                 'country' => ['country', 'nullable|string|max:80'],
                 'notes' => ['notes', 'nullable|string|max:5000'],
             ]],
-            'currencies' => [Currency::class, 'manager', $name + [
+            'currencies' => [Currency::class, 'settings', $name + [
                 'code' => ['code', 'required|string|size:3|alpha|not_in:USD,usd'],
                 'symbol' => ['symbol', 'nullable|string|max:8'],
                 'rate' => ['rate', 'required|numeric|gt:0'],
                 'active' => ['active', 'boolean'],
             ]],
-            'cover_types' => [CoverType::class, 'manager', [
+            'cover_types' => [CoverType::class, 'inventory', [
                 'code' => ['code', 'required|string|max:20'],
                 'name' => ['name', 'nullable|string|max:255'],
                 'addOnEndUser' => ['add_on_end_user', 'numeric|min:0'],
                 'addOnDealer' => ['add_on_dealer', 'numeric|min:0'],
             ]],
-            'price_tiers' => [PriceTier::class, 'manager', $name + [
+            'price_tiers' => [PriceTier::class, 'settings', $name + [
                 'code' => ['code', 'nullable|string|max:20'],
                 'basis' => ['basis', 'required|in:End user,Dealer'],
                 'discountPct' => ['discount_pct', 'numeric|min:0|max:1'],
                 'targetYear' => ['target_year', 'numeric|min:0'],
                 'active' => ['active', 'boolean'],
             ]],
-            'services' => [Service::class, 'manager', $name + [
+            'services' => [Service::class, 'inventory', $name + [
                 'unit' => ['unit', 'nullable|string|max:40'],
                 'rate' => ['rate', 'numeric|min:0'],
                 'active' => ['active', 'boolean'],
             ]],
-            'employees' => [Employee::class, 'owner', $name + [
+            'employees' => [Employee::class, 'team', $name + [
                 'role' => ['role', 'nullable|string|max:120'],
                 'monthlySalary' => ['monthly_salary', 'numeric|min:0'],
                 'active' => ['active', 'boolean'],
@@ -238,8 +238,8 @@ class RecordController extends Controller
     {
         $cfg = $this->config($collection);
         $user = $request->user();
-        if (($cfg[1] === 'owner' && ! $user->isOwner()) || ($cfg[1] === 'manager' && ! $user->isManager())) {
-            abort(403, $cfg[1] === 'owner' ? 'Only the owner can change this.' : 'Only an owner or admin can change this.');
+        if (! $user->hasAccess($cfg[1], 2)) {
+            abort(403, 'Your account cannot change '.strtolower(\App\Support\Permissions::AREAS[$cfg[1]][0]).'. Ask the owner for access.');
         }
         // Cost prices are the owner's: anyone else's edit leaves them as they are.
         if (! $user->seesCosts()) {

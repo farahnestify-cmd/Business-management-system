@@ -24,6 +24,7 @@ use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Backups;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 
 /**
@@ -36,13 +37,16 @@ class BootstrapController extends Controller
     {
         $user = $request->user();
         $owner = $user->isOwner();
+        $costs = $user->seesCosts();
+        // An area the account may not see is not sent at all.
+        $see = fn (string ...$areas) => collect($areas)->contains(fn ($a) => $user->hasAccess($a, 1));
         $api = fn ($rows) => $rows->map->toApi()->values();
-        // Below the owner, cost prices never leave the server: they arrive as zero.
-        $stock = fn ($rows) => $rows->map(fn ($m) => $owner ? $m->toApi() : array_merge($m->toApi(), ['cost' => 0, 'baseCost' => 0]))->values();
-        $deals = Transaction::with(['items', 'payments', 'milestones.payment', 'creator', 'canceller'])->orderByDesc('created_at')->orderByDesc('id')->get()
-            ->map(function ($t) use ($owner) {
+        // Without the right to see costs, cost prices never leave the server: they arrive as zero.
+        $stock = fn ($rows) => $rows->map(fn ($m) => $costs ? $m->toApi() : array_merge($m->toApi(), ['cost' => 0, 'baseCost' => 0]))->values();
+        $deals = ! $see('sales', 'projects', 'contacts', 'money', 'reports') ? collect() : Transaction::with(['items', 'payments', 'milestones.payment', 'creator', 'canceller'])->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->map(function ($t) use ($costs) {
                 $row = $t->toApi();
-                if (! $owner) {
+                if (! $costs) {
                     $row['lineItems'] = array_map(fn ($li) => array_merge($li, ['costSnapshot' => 0]), $row['lineItems']);
                 }
 
@@ -65,25 +69,27 @@ class BootstrapController extends Controller
             'history' => HistoryController::state($user->id)['history'],
             'autoBackup' => $autoBackup,
             'settings' => CompanySetting::current()->toApi(),
-            'clients' => $api(Client::orderBy('name')->get()),
-            'products' => $stock(Product::orderBy('name')->get()),
-            'bases' => $stock(Base::orderBy('line')->orderBy('name')->get()),
-            'covers' => $stock(Cover::orderBy('line')->orderBy('name')->get()),
+            'clients' => $see('contacts', 'sales', 'projects', 'money', 'reports') ? $api(Client::orderBy('name')->get()) : [],
+            'products' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Product::orderBy('name')->get()) : [],
+            'bases' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Base::orderBy('line')->orderBy('name')->get()) : [],
+            'covers' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Cover::orderBy('line')->orderBy('name')->get()) : [],
             'transactions' => $deals,
-            'projects' => $api(Project::orderByDesc('id')->get()),
+            'projects' => $see('projects') ? $api(Project::orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),
-            'sets' => $api(OfferSet::orderBy('name')->get()),
+            'sets' => $see('sales', 'inventory') ? $api(OfferSet::orderBy('name')->get()) : [],
             'tiers' => $api(PriceTier::orderBy('name')->get()),
             'coverTypes' => $api(CoverType::orderBy('code')->get()),
             'currencies' => $api(Currency::orderBy('code')->get()),
-            'deliveries' => $api(Delivery::with(['line', 'user'])->orderByDesc('delivered_on')->orderByDesc('id')->get()),
-            // Money, purchasing, salaries, accounts and the bin are the owner's.
-            'expenses' => $owner ? $api(Expense::orderByDesc('date')->orderByDesc('id')->get()) : [],
-            'suppliers' => $owner ? $api(Supplier::orderBy('name')->get()) : [],
-            'orders' => $owner ? $api(PurchaseOrder::with('lines')->orderByDesc('ordered_date')->orderByDesc('id')->get()) : [],
-            'employees' => $owner ? $api(Employee::orderBy('name')->get()) : [],
-            'payroll' => $owner ? $api(PayrollPayment::orderByDesc('paid_date')->get()) : [],
+            'deliveries' => $see('sales', 'inventory') ? $api(Delivery::with(['line', 'user'])->orderByDesc('delivered_on')->orderByDesc('id')->get()) : [],
+            'expenses' => $see('money', 'reports') ? $api(Expense::orderByDesc('date')->orderByDesc('id')->get()) : [],
+            'suppliers' => $see('purchasing') ? $api(Supplier::orderBy('name')->get()) : [],
+            'orders' => $see('purchasing', 'money') ? $api(PurchaseOrder::with('lines')->orderByDesc('ordered_date')->orderByDesc('id')->get()) : [],
+            'employees' => $see('team') ? $api(Employee::orderBy('name')->get()) : [],
+            'payroll' => $see('team', 'money', 'reports') ? $api(PayrollPayment::orderByDesc('paid_date')->get()) : [],
+            // Accounts and the bin are the owner's.
             'users' => $owner ? $api(User::orderBy('name')->get()) : [],
+            'permissionAreas' => $owner ? ['areas' => collect(Permissions::AREAS)->map(fn ($a, $k) => ['key' => $k, 'label' => $a[0], 'levels' => $a[1]])->values(),
+                'presets' => Permissions::PRESETS] : null,
             'trash' => $owner ? $api(DeletedRecord::with('user')->latest('id')->limit(300)->get()) : [],
         ]);
     }

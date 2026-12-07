@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use App\Support\Permissions;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
@@ -23,6 +24,7 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'permissions',
     ];
 
     /**
@@ -45,19 +47,28 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'permissions' => 'array',
         ];
     }
 
-    /** Owner and admin keep the catalogue and the company settings. */
-    public function isManager(): bool
+    private ?array $access = null;
+
+    /** The account's level in each area (see App\Support\Permissions). */
+    public function access(): array
     {
-        return in_array($this->role, ['owner', 'admin'], true);
+        return $this->access ??= Permissions::for($this);
     }
 
-    /** Cost prices, margins, money, purchasing and payroll are the owner's alone. */
+    /** At least this level in this area: 1 to see it, 2 to change it. */
+    public function hasAccess(string $area, int $level = 1): bool
+    {
+        return ($this->access()[$area] ?? 0) >= $level;
+    }
+
+    /** Cost prices and margins. */
     public function seesCosts(): bool
     {
-        return $this->role === 'owner';
+        return $this->hasAccess('costs', 1);
     }
 
     public function isOwner(): bool
@@ -72,6 +83,8 @@ class User extends Authenticatable
             'name' => $this->name,
             'email' => $this->email,
             'role' => $this->role,
+            'permissions' => $this->permissions,   // what was set for this account (null: its role's)
+            'access' => $this->access(),           // what it ends up with
         ];
     }
 }

@@ -23,25 +23,25 @@
       <button class="nav-btn" data-view="today" aria-current="true">
         <svg viewBox="0 0 20 20"><path d="M3 11l3.5 0 2-5 3 10 2-5H17"/></svg><span class="label">Today</span><span class="nav-count" id="nav-count-today"></span>
       </button>
-      <button class="nav-btn" data-view="sales">
+      <button class="nav-btn" data-view="sales" data-need="sales">
         <svg viewBox="0 0 20 20"><path d="M5 2.5h7l3.5 3.5v11H5z"/><path d="M11.5 2.5v4h4"/><path d="M8 10.5h5M8 13.5h3.5"/></svg><span class="label">Sales</span><span class="nav-count" id="nav-count-sales"></span>
       </button>
-      <button class="nav-btn" data-view="projects">
+      <button class="nav-btn" data-view="projects" data-need="projects">
         <svg viewBox="0 0 20 20"><path d="M3.5 17V8.5L10 3.5l6.5 5V17z"/><path d="M8 17v-4.5h4V17"/></svg><span class="label">Projects</span><span class="nav-count" id="nav-count-projects"></span>
       </button>
-      <button class="nav-btn" data-view="inventory">
+      <button class="nav-btn" data-view="inventory" data-need="inventory">
         <svg viewBox="0 0 20 20"><path d="M3 6.5L10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M3 6.5L10 10l7-3.5M10 10v7"/></svg><span class="label">Inventory</span><span class="nav-count" id="nav-count-inventory"></span>
       </button>
-      <button class="nav-btn" data-view="contacts">
+      <button class="nav-btn" data-view="contacts" data-need="contacts">
         <svg viewBox="0 0 20 20"><circle cx="7.5" cy="7" r="2.6"/><path d="M3 16c0-2.5 2-4.2 4.5-4.2S12 13.5 12 16"/><path d="M13 5.2a2.6 2.6 0 010 4.6M14.5 15.6c0-2 .8-3.2 2.5-3.6"/></svg><span class="label">Contacts</span><span class="nav-count" id="nav-count-contacts"></span>
       </button>
-      <button class="nav-btn" data-view="money" data-need="owner">
+      <button class="nav-btn" data-view="money" data-need="money">
         <svg viewBox="0 0 20 20"><path d="M3 6.5h14v9H3z"/><path d="M3 9.5h14"/><circle cx="13.5" cy="12.8" r="1.1"/></svg><span class="label">Money</span><span class="nav-count" id="nav-count-money"></span>
       </button>
-      <button class="nav-btn" data-view="reports" data-need="owner">
+      <button class="nav-btn" data-view="reports" data-need="reports">
         <svg viewBox="0 0 20 20"><path d="M4 16V9M8.7 16V5M13.3 16v-5M18 16H2"/></svg><span class="label">Reports</span><span class="nav-count"></span>
       </button>
-      <button class="nav-btn" data-view="team" data-need="owner">
+      <button class="nav-btn" data-view="team" data-need="team">
         <svg viewBox="0 0 20 20"><circle cx="10" cy="6.5" r="3"/><path d="M4.5 16.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/></svg><span class="label">Team</span><span class="nav-count" id="nav-count-team"></span>
       </button>
     </nav>
@@ -143,8 +143,8 @@
         <div class="figures three" id="inv-figs"></div>
         <div class="segmented" id="inv-tabs">
           <button type="button" data-t="stock" aria-pressed="true">Stock</button>
-          <button type="button" data-t="orders" data-need="owner">Purchase orders</button>
-          <button type="button" data-t="suppliers" data-need="owner">Suppliers</button>
+          <button type="button" data-t="orders" data-need="purchasing">Purchase orders</button>
+          <button type="button" data-t="suppliers" data-need="purchasing">Suppliers</button>
           <button type="button" data-t="deliver">To deliver</button>
           <button type="button" data-t="services">Services</button>
           <button type="button" data-t="sets">Offer sets</button>
@@ -154,7 +154,7 @@
           <div class="section">
             <div class="section-head">
               <div><h2>Finished products</h2><p class="sub">Sold as one piece — door locks, DNAKE units, WiFi switches, accessories.</p></div>
-              <button class="btn sm" type="button" data-add="product" data-need="manager">Add product</button>
+              <button class="btn sm" type="button" data-add="product" data-need="inventory:2">Add product</button>
             </div>
             <div class="tbl-tools"><input type="search" data-ff="products" data-k="q" placeholder="Search products…" autocomplete="off"><select data-ff="products" data-k="g" aria-label="Category"></select><select data-ff="products" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="products"></span></div>
             <div class="panel"><div class="table-wrap"><table>
@@ -165,7 +165,7 @@
           <div class="section" style="margin-top:26px">
             <div class="section-head">
               <div><h2>Bases</h2><p class="sub">The functional unit — unlasered, no finish. One base pairs with any cover in its line.</p></div>
-              <button class="btn sm" type="button" data-add="base" data-need="manager">Add base</button>
+              <button class="btn sm" type="button" data-add="base" data-need="inventory:2">Add base</button>
             </div>
             <div class="tbl-tools"><input type="search" data-ff="bases" data-k="q" placeholder="Search bases…" autocomplete="off"><select data-ff="bases" data-k="g" aria-label="Line"></select><select data-ff="bases" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="bases"></span></div>
             <div class="panel"><div class="table-wrap"><table>
@@ -176,7 +176,7 @@
           <div class="section" style="margin-top:26px">
             <div class="section-head">
               <div><h2>Cover types</h2><p class="sub">An offer names the base and a cover type (Q, S…), priced as the base plus the type's add-on. The colours are chosen once the client agrees.</p></div>
-              <button class="btn sm" type="button" data-add="ctype" data-need="manager">Add cover type</button>
+              <button class="btn sm" type="button" data-add="ctype" data-need="inventory:2">Add cover type</button>
             </div>
             <div class="tbl-tools"><input type="search" data-ff="ctypes" data-k="q" placeholder="Search cover types…" autocomplete="off"><span class="tiny faint" data-fcount="ctypes"></span></div>
             <div class="panel"><div class="table-wrap"><table>
@@ -187,7 +187,7 @@
           <div class="section" style="margin-top:26px">
             <div class="section-head">
               <div><h2>Covers</h2><p class="sub">Colour and finish faceplates, counted separately from the bases they clip onto.</p></div>
-              <button class="btn sm" type="button" data-add="cover" data-need="manager">Add cover</button>
+              <button class="btn sm" type="button" data-add="cover" data-need="inventory:2">Add cover</button>
             </div>
             <div class="tbl-tools"><input type="search" data-ff="covers" data-k="q" placeholder="Search covers…" autocomplete="off"><select data-ff="covers" data-k="g" aria-label="Type"></select><select data-ff="covers" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="covers"></span></div>
             <div class="panel"><div class="table-wrap"><table>
@@ -214,7 +214,7 @@
           <div class="section">
             <div class="section-head">
               <div><h2>Labour and services</h2><p class="sub">Installation, programming, site visits… charged per hour, visit or point. They go on offers like items but carry no stock and no cost of goods.</p></div>
-              <button class="btn sm" type="button" data-add="service" data-need="manager">Add service</button>
+              <button class="btn sm" type="button" data-add="service" data-need="inventory:2">Add service</button>
             </div>
             <div class="panel"><div class="table-wrap"><table>
               <thead><tr><th>Service</th><th>Charged per</th><th class="num">Rate</th><th class="num">On deals</th><th>Status</th></tr></thead>
@@ -251,7 +251,7 @@
           <div class="section">
             <div class="section-head">
               <div><h2>Suppliers</h2><p class="sub">Who you buy from, and what you have spent with each.</p></div>
-              <button class="btn sm" type="button" data-add="supplier">Add supplier</button>
+              <button class="btn sm" type="button" data-add="supplier" data-need="purchasing:2">Add supplier</button>
             </div>
             <div class="panel"><div class="table-wrap"><table>
               <thead><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th class="num">Orders</th><th class="num">Spent</th></tr></thead>
@@ -301,7 +301,7 @@
               <button type="button" data-f="End User">End users</button>
               <button type="button" data-f="owing">Owing</button>
             </div>
-            <button class="btn sm" type="button" data-add="client">Add contact</button>
+            <button class="btn sm" type="button" data-add="client" data-need="contacts:2">Add contact</button>
           </div>
           <div class="tbl-tools">
             <input type="search" data-cf="q" placeholder="Search name, phone, email, notes…" autocomplete="off">
@@ -319,7 +319,7 @@
         <div class="section">
           <div class="section-head">
             <div><p class="eyebrow">Price tiers</p><p class="tiny muted">Channels such as Dealer Gold or Partner Silver: the price column a contact is quoted from and the discount that comes with it.</p></div>
-            <button class="btn sm" type="button" data-add="tier" data-need="manager">Add tier</button>
+            <button class="btn sm" type="button" data-add="tier" data-need="settings:2">Add tier</button>
           </div>
           <div class="panel"><div class="table-wrap"><table>
             <thead><tr><th>Tier</th><th>Priced from</th><th class="num">Channel discount</th><th class="num">Contacts</th><th class="num">Billed this year</th><th class="num">Yearly target</th></tr></thead>
@@ -364,7 +364,7 @@
           <div class="section">
             <div class="section-head">
               <div><h2>Expenses</h2><p class="sub">Everything Nestify spends outside salaries. Stock purchases entered here still restock the item.</p></div>
-              <button class="btn sm primary" type="button" data-add="expense">Add expense</button>
+              <button class="btn sm primary" type="button" data-add="expense" data-need="money:2">Add expense</button>
             </div>
             <div class="tbl-tools">
               <input type="search" data-mf="exp" data-k="q" placeholder="Search description, paid to, notes…" autocomplete="off">
@@ -455,7 +455,7 @@
         <div class="section">
           <div class="section-head">
             <div><h2 id="payroll-title">Payroll</h2><p class="sub">Salary data is restricted to the owner by database rules — staff accounts see this page empty, whatever they do.</p></div>
-            <button class="btn sm" type="button" data-add="employee">Add person</button>
+            <button class="btn sm" type="button" data-add="employee" data-need="team:2">Add person</button>
           </div>
           <div class="tbl-tools">
             <input type="search" data-tf="emp" data-k="q" placeholder="Search name, role, notes…" autocomplete="off">
@@ -485,7 +485,7 @@
 
       <!-- ============ SETTINGS ============ -->
       <section class="view" id="view-settings" hidden>
-        <div class="section" data-need="manager">
+        <div class="section" data-need="settings:2">
           <div class="section-head">
             <div><h2>Company</h2><p class="sub">These details head every quotation, agreement and invoice you print.</p></div>
           </div>
@@ -502,7 +502,7 @@
             </div>
           </div>
         </div>
-        <div class="section" data-need="manager">
+        <div class="section" data-need="settings:2">
           <div class="section-head"><div><h2>The branded offer</h2><p class="sub">The white cover, the opening page (paragraph, notes and a picture) and the back page of the Full quotation. The Plain version uses none of this; the logo also heads every other document.</p></div></div>
           <div class="panel panel-pad">
             <div class="grid g2">
@@ -518,7 +518,7 @@
             <p class="tiny muted" style="margin-top:10px">Text is saved with the Save settings button below; images are saved as soon as you choose them.</p>
           </div>
         </div>
-        <div class="section" data-need="manager">
+        <div class="section" data-need="settings:2">
           <div class="section-head"><div><h2>Document wording</h2><p class="sub">Shown at the foot of each document type.</p></div></div>
           <div class="panel panel-pad">
             <div class="grid">
@@ -528,7 +528,7 @@
             </div>
           </div>
         </div>
-        <div class="section" data-need="manager">
+        <div class="section" data-need="settings:2">
           <div class="section-head">
             <div><h2>Currencies</h2><p class="sub">The books are kept in US dollars. Add the currencies you quote in and today's rate; each offer keeps the rate it was written at, and every report converts back to dollars.</p></div>
             <button class="btn sm" type="button" id="cur-add">Add currency</button>
@@ -538,7 +538,7 @@
             <tbody id="cur-body"></tbody>
           </table></div></div>
         </div>
-        <div class="section" data-need="manager">
+        <div class="section" data-need="settings:2">
           <div class="section-head"><div><h2>Thresholds</h2><p class="sub">When Today should start warning you.</p></div></div>
           <div class="panel panel-pad">
             <div class="grid g3">
