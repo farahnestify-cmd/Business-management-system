@@ -43,7 +43,9 @@ class BootstrapController extends Controller
         $api = fn ($rows) => $rows->map->toApi()->values();
         // Without the right to see costs, cost prices never leave the server: they arrive as zero.
         $stock = fn ($rows) => $rows->map(fn ($m) => $costs ? $m->toApi() : array_merge($m->toApi(), ['cost' => 0, 'baseCost' => 0]))->values();
-        $deals = ! $see('sales', 'projects', 'contacts', 'money', 'reports') ? collect() : Transaction::with(['items', 'payments', 'milestones.payment', 'creator', 'canceller'])->orderByDesc('created_at')->orderByDesc('id')->get()
+        // An area kept to one region sends only that region's records.
+        $region = fn ($q, string $area) => ($r = $user->regionFor($area)) ? $q->where('region', $r) : $q;
+        $deals = ! $see('sales', 'projects', 'contacts', 'money', 'reports') ? collect() : $region(Transaction::with(['items', 'payments', 'milestones.payment', 'creator', 'canceller']), 'sales')->orderByDesc('created_at')->orderByDesc('id')->get()
             ->map(function ($t) use ($costs) {
                 $row = $t->toApi();
                 if (! $costs) {
@@ -69,18 +71,20 @@ class BootstrapController extends Controller
             'history' => HistoryController::state($user->id)['history'],
             'autoBackup' => $autoBackup,
             'settings' => CompanySetting::current()->toApi(),
-            'clients' => $see('contacts', 'sales', 'projects', 'money', 'reports') ? $api(Client::orderBy('name')->get()) : [],
+            'clients' => $see('contacts', 'sales', 'projects', 'money', 'reports') ? $api($region(Client::query(), 'contacts')->orderBy('name')->get()) : [],
             'products' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Product::orderBy('name')->get()) : [],
             'bases' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Base::orderBy('line')->orderBy('name')->get()) : [],
             'covers' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Cover::orderBy('line')->orderBy('name')->get()) : [],
             'transactions' => $deals,
-            'projects' => $see('projects') ? $api(Project::orderByDesc('id')->get()) : [],
+            'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),
             'sets' => $see('sales', 'inventory') ? $api(OfferSet::orderBy('name')->get()) : [],
             'tiers' => $api(PriceTier::orderBy('name')->get()),
             'coverTypes' => $api(CoverType::orderBy('code')->get()),
             'currencies' => $api(Currency::orderBy('code')->get()),
-            'deliveries' => $see('sales', 'inventory') ? $api(Delivery::with(['line', 'user'])->orderByDesc('delivered_on')->orderByDesc('id')->get()) : [],
+            'deliveries' => $see('sales', 'inventory') ? $api(Delivery::with(['line', 'user'])
+                ->when($user->regionFor('sales'), fn ($q, $r) => $q->whereHas('line.transaction', fn ($t) => $t->where('region', $r)))
+                ->orderByDesc('delivered_on')->orderByDesc('id')->get()) : [],
             'expenses' => $see('money', 'reports') ? $api(Expense::orderByDesc('date')->orderByDesc('id')->get()) : [],
             'suppliers' => $see('purchasing') ? $api(Supplier::orderBy('name')->get()) : [],
             'orders' => $see('purchasing', 'money') ? $api(PurchaseOrder::with('lines')->orderByDesc('ordered_date')->orderByDesc('id')->get()) : [],
@@ -89,7 +93,7 @@ class BootstrapController extends Controller
             // Accounts and the bin are the owner's.
             'users' => $owner ? $api(User::orderBy('name')->get()) : [],
             'permissionAreas' => $owner ? ['areas' => collect(Permissions::AREAS)->map(fn ($a, $k) => ['key' => $k, 'label' => $a[0], 'levels' => $a[1]])->values(),
-                'presets' => Permissions::PRESETS] : null,
+                'presets' => Permissions::PRESETS, 'regional' => Permissions::REGIONAL] : null,
             'trash' => $owner ? $api(DeletedRecord::with('user')->latest('id')->limit(300)->get()) : [],
         ]);
     }

@@ -10,6 +10,11 @@ class TransactionItem extends Model
 
     protected $guarded = [];
 
+    public function transaction(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Transaction::class);
+    }
+
     public function remaining(): int
     {
         // Labour is not taken off a shelf, so it never waits for delivery.

@@ -65,6 +65,20 @@ class User extends Authenticatable
         return ($this->access()[$area] ?? 0) >= $level;
     }
 
+    /** The one region this account is kept to in an area, or null for all of them. */
+    public function regionFor(string $area): ?string
+    {
+        return Permissions::regions($this)[$area] ?? null;
+    }
+
+    /** May this account work with a record of this region in this area? */
+    public function inRegion(string $area, ?string $region): bool
+    {
+        $only = $this->regionFor($area);
+
+        return $only === null || $only === $region;
+    }
+
     /** Cost prices and margins. */
     public function seesCosts(): bool
     {
@@ -85,6 +99,7 @@ class User extends Authenticatable
             'role' => $this->role,
             'permissions' => $this->permissions,   // what was set for this account (null: its role's)
             'access' => $this->access(),           // what it ends up with
+            'regions' => (object) Permissions::regions($this), // areas kept to one region
         ];
     }
 }

@@ -27,6 +27,11 @@ class Permissions
         'costs' => ['Cost prices and margins', [0, 1]],
     ];
 
+    /** Areas that can be kept to one region, and the regions there are. */
+    public const REGIONAL = ['sales', 'projects', 'contacts'];
+
+    public const REGIONS = ['West Bank', '48 Region'];
+
     public const PRESETS = [
         'admin' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'inventory' => 2, 'purchasing' => 0, 'money' => 0,
             'reports' => 0, 'team' => 0, 'settings' => 2, 'costs' => 0],
@@ -51,7 +56,18 @@ class Permissions
         return $out;
     }
 
-    /** Keep only known areas, each at a level that area offers. */
+    /** area => the one region this account is kept to there (only areas that are kept to one). */
+    public static function regions(User $user): array
+    {
+        if ($user->role === 'owner' || ! is_array($user->permissions)) {
+            return [];
+        }
+
+        return array_filter((array) ($user->permissions['regions'] ?? []),
+            fn ($r, $a) => in_array($a, self::REGIONAL, true) && in_array($r, self::REGIONS, true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Keep only known areas, each at a level that area offers, and known region limits. */
     public static function clean(?array $perms): ?array
     {
         if ($perms === null) {
@@ -62,6 +78,15 @@ class Permissions
             if (array_key_exists($area, $perms)) {
                 $out[$area] = self::clamp((int) $perms[$area], $levels);
             }
+        }
+        $regions = [];
+        foreach ((array) ($perms['regions'] ?? []) as $area => $region) {
+            if (in_array($area, self::REGIONAL, true) && in_array($region, self::REGIONS, true)) {
+                $regions[$area] = $region;
+            }
+        }
+        if ($regions) {
+            $out['regions'] = $regions;
         }
 
         return $out;

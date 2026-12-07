@@ -507,6 +507,12 @@ function isOwner(){ return !!(state.user && state.user.role==="owner"); }
 function access(area){ return state.user && state.user.access ? num(state.user.access[area]) : 0; }
 function can(area, level){ return access(area) >= (level||1); }
 function costsVisible(){ return can("costs"); }
+/* The one region an account is kept to in an area ("" when it has them all). */
+function regionOnly(area){ return (state.user && state.user.regions && state.user.regions[area]) || ""; }
+function regionChoices(area, all){
+  var only=regionOnly(area);
+  return all.filter(function(o){ return !only || (o.value||o)===only; });
+}
 var ROLE_LABEL={owner:"Owner", admin:"Admin", staff:"Sales"};
 /* data-need="owner", or "area" / "area:2" (2 = may change it). */
 function allowed(need){
@@ -1794,6 +1800,8 @@ function offerStandard(l, ctx){
 }
 function renderComposer(){ return withCur(state.offer.currency, renderComposerIn); }
 function renderComposerIn(){
+  /* An account kept to one region writes offers for that region only. */
+  var ro=regionOnly("sales"); $("of-region").disabled=!!ro; if(ro) $("of-region").value=ro;
   var ctx=offerCtx();
   var sel=$("of-client"), keep=sel.value;
   sel.innerHTML='<option value="">Choose a client</option>'+state.clients.map(function(c){
@@ -3211,7 +3219,7 @@ function editProject(p, offer){
   openForm(isNew ? (offer ? "New project from "+rootRefOf(offer) : "Add project") : "Edit project", [
     {fields:[{id:"pj-name", label:"Project name", value:d.name},
              {id:"pj-type", label:"Type", type:"select", options:PROJECT_TYPES, value:d.type}]},
-    {fields:[{id:"pj-region", label:"Region", type:"select", options:[{value:"West Bank",label:"West Bank (الضفة)"},{value:"48 Region",label:"48 (الداخل)"}], value:d.region},
+    {fields:[{id:"pj-region", label:"Region", type:"select", options:regionChoices("projects", [{value:"West Bank",label:"West Bank (الضفة)"},{value:"48 Region",label:"48 (الداخل)"}]), value:regionOnly("projects")||d.region},
              {id:"pj-city", label:"City (optional)", value:d.city||""}]},
     {fields:[{id:"pj-client", label:"Client (optional)", type:"select", options:clients, value:d.clientId||""}]},
     {fields:[{id:"pj-notes", label:"Notes", type:"textarea", value:d.notes||""}]},
@@ -3367,7 +3375,7 @@ function editClient(c){
              {id:"c-name", label:"Name", value:d.name}]},
     {fields:[
              {id:"c-type", label:"Type", type:"select", options:["End User","Dealer","Partner"], value:d.type},
-             {id:"c-region", label:"Region", type:"select", options:["West Bank","48 Region"], value:d.region}]},
+             {id:"c-region", label:"Region", type:"select", options:regionChoices("contacts", ["West Bank","48 Region"]), value:regionOnly("contacts")||d.region}]},
     {fields:[{id:"c-tier", label:"Price tier", type:"select", options:tiers, value:d.tierId||""},
              {id:"c-disc", label:"Extra discount on top (%)", type:"number", step:"0.1", value:r2(num(d.discountPct)*100)}]},
     {fields:[{id:"c-phone", label:"Phone", value:d.phone},
@@ -4232,7 +4240,8 @@ function renderAccounts(){
   $("acc-body").innerHTML = state.users.length ? state.users.map(function(u){
     return '<tr class="clickable" data-u="'+u.id+'"><td class="strong">'+esc(u.name)+'</td><td class="mono tiny">'+esc(u.email)+'</td>'+
       '<td><span class="pill '+(u.role==="owner"?"accent":(u.role==="admin"?"info":"neutral"))+'">'+esc(ROLE_LABEL[u.role]||u.role)+'</span>'+
-        (u.role!=="owner" && u.permissions ? ' <span class="pill warn" title="Access adjusted for this person">custom</span>' : '')+'</td></tr>';
+        (u.role!=="owner" && u.permissions ? ' <span class="pill warn" title="Access adjusted for this person">custom</span>' : '')+
+        (u.role!=="owner" && u.regions && Object.keys(u.regions).length ? ' <span class="pill info">'+esc(Object.keys(u.regions).map(function(k){ return k+": "+(u.regions[k]==="48 Region" ? "48" : "West Bank"); }).join(", "))+'</span>' : '')+'</td></tr>';
   }).join("") : emptyRow(3,"No accounts.");
   $("acc-body").querySelectorAll("[data-u]").forEach(function(r){
     r.addEventListener("click", function(){ editAccount(byId(state.users, r.dataset.u)); });
@@ -4245,23 +4254,39 @@ function permsTableHtml(){
   return '<p class="eyebrow" style="margin-top:6px">What this account can see and change</p>'+
     '<div class="panel"><div class="table-wrap"><table id="u-perms"><tbody>'+
     pa.areas.map(function(a){
-      return '<tr><td>'+esc(a.label)+'</td><td style="text-align:right; white-space:nowrap"><div class="segmented" data-area="'+a.key+'" style="display:inline-flex; flex-wrap:nowrap">'+
+      var regional=(pa.regional||[]).indexOf(a.key)>=0;
+      return '<tr><td>'+esc(a.label)+'</td><td style="text-align:right; white-space:nowrap">'+
+        (regional ? '<select data-region="'+a.key+'" aria-label="Region for '+esc(a.label)+'" style="width:auto; margin-right:8px; padding:4px 8px">'+
+          '<option value="">All regions</option><option value="West Bank">West Bank only</option><option value="48 Region">48 only</option></select>' : '')+
+        '<div class="segmented" data-area="'+a.key+'" style="display:inline-flex; flex-wrap:nowrap">'+
         a.levels.map(function(l){ return '<button type="button" data-l="'+l+'">'+esc(a.key==="costs" && l===1 ? "Show" : LEVEL_LABEL[l])+'</button>'; }).join("")+
         '</div></td></tr>';
     }).join("")+'</tbody></table></div></div>'+
     '<p class="tiny muted" id="u-perms-note"></p>';
 }
-function setPerms(levels){
+function setPerms(levels, regions){
   document.querySelectorAll("#u-perms [data-area]").forEach(function(seg){
     var v=num(levels[seg.dataset.area]);
     seg.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(num(b.dataset.l)===v)); });
   });
+  if(regions) document.querySelectorAll("#u-perms [data-region]").forEach(function(s){ s.value=regions[s.dataset.region]||""; });
+  syncRegionSelects();
+}
+/* A region limit only means something where the area is not hidden. */
+function syncRegionSelects(){
+  var owner=$("u-role") && val("u-role")==="owner";
+  document.querySelectorAll("#u-perms [data-region]").forEach(function(s){
+    var on=document.querySelector('#u-perms [data-area="'+s.dataset.region+'"] [aria-pressed="true"]');
+    s.disabled = owner || !on || num(on.dataset.l)===0;
+  });
 }
 function readPerms(){
-  var out={};
+  var out={}, regions={};
   document.querySelectorAll("#u-perms [data-area]").forEach(function(seg){
     var on=seg.querySelector('[aria-pressed="true"]'); out[seg.dataset.area]=on ? num(on.dataset.l) : 0;
   });
+  document.querySelectorAll("#u-perms [data-region]").forEach(function(s){ if(s.value && out[s.dataset.region]>0) regions[s.dataset.region]=s.value; });
+  if(Object.keys(regions).length) out.regions=regions;
   return out;
 }
 function presetFor(role){
@@ -4269,7 +4294,7 @@ function presetFor(role){
   if(role==="owner"){ var all={}; pa.areas.forEach(function(a){ all[a.key]=Math.max.apply(null, a.levels); }); return all; }
   return Object.assign({}, pa.presets[role] || pa.presets.staff || {});
 }
-function samePerms(a, b){ return Object.keys(a).every(function(k){ return num(a[k])===num(b[k]); }); }
+function samePerms(a, b){ return !a.regions && Object.keys(a).every(function(k){ return num(a[k])===num(b[k]); }); }
 function editAccount(u){
   var isNew=!u; var d=u||{name:"", email:"", role:"staff"};
   openForm((isNew?"Add":"Edit")+" account", [
@@ -4291,15 +4316,17 @@ function editAccount(u){
   var syncOwner=function(){
     var owner=val("u-role")==="owner";
     $("u-perms").querySelectorAll("button").forEach(function(b){ b.disabled=owner; });
+    syncRegionSelects();
     $("u-perms-note").textContent = owner ? "An owner sees and changes everything, and alone manages accounts, backups and the bin."
-      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
+      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. A region (West Bank only, 48 only) keeps offers, projects or contacts to that region. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
   };
-  setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role));
+  setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role), (u && u.regions) || {});
   syncOwner();
-  $("u-role").addEventListener("change", function(){ setPerms(presetFor(val("u-role"))); syncOwner(); });
+  $("u-role").addEventListener("change", function(){ setPerms(presetFor(val("u-role")), {}); syncOwner(); });
   $("u-perms").addEventListener("click", function(e){
     var b=e.target.closest("button[data-l]"); if(!b || b.disabled) return;
     b.parentNode.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", String(x===b)); });
+    syncRegionSelects();
   });
 }
 $("acc-add").addEventListener("click", function(){ editAccount(null); });

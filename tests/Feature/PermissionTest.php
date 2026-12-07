@@ -88,4 +88,36 @@ class PermissionTest extends TestCase
         $this->putJson("/api/users/$id", ['name' => 'N', 'email' => 'n@example.com', 'role' => 'staff', 'permissions' => null])->assertOk();
         $this->assertNull(User::find($id)->permissions);
     }
+
+    public function test_an_account_kept_to_the_48_region(): void
+    {
+        $this->actingAs($this->user('owner', null, 'o@example.com'));
+        $wb = $this->postJson('/api/transactions', $this->offer())->json('id');
+        $in48 = $this->postJson('/api/transactions', ['region' => '48 Region'] + $this->offer())->json('id');
+        $this->postJson('/api/clients', ['name' => 'Haifa Co', 'type' => 'End User', 'region' => '48 Region'])->assertCreated();
+        $wbProject = $this->postJson('/api/projects', ['name' => 'WB', 'type' => 'Villa', 'region' => 'West Bank'])->json('id');
+        $p48 = $this->postJson('/api/projects', ['name' => 'Nazareth', 'type' => 'Shop', 'region' => '48 Region'])->json('id');
+
+        $this->actingAs($this->user('staff', ['regions' => ['sales' => '48 Region', 'projects' => '48 Region', 'contacts' => '48 Region', 'nonsense' => 'X']]));
+        $boot = $this->getJson('/api/bootstrap');
+        $this->assertSame([$in48], array_column($boot->json('transactions'), 'id'));
+        $this->assertSame([$p48], array_column($boot->json('projects'), 'id'));
+        $this->assertSame(['Haifa Co'], array_column($boot->json('clients'), 'name'));
+        $this->assertEquals(['sales' => '48 Region', 'projects' => '48 Region', 'contacts' => '48 Region'], $boot->json('user.regions'));
+
+        // Offers: only 48 ones, new or existing.
+        $this->postJson('/api/transactions', $this->offer())->assertForbidden();
+        $this->postJson('/api/transactions', ['region' => '48 Region'] + $this->offer())->assertCreated();
+        $this->postJson("/api/transactions/$wb/advance", ['status' => 'Agreement'])->assertForbidden();
+        $this->postJson("/api/transactions/$in48/advance", ['status' => 'Agreement'])->assertOk();
+        // Projects and contacts the same way.
+        $this->putJson("/api/projects/$wbProject", ['name' => 'Mine now'])->assertForbidden();
+        $this->putJson("/api/projects/$p48", ['region' => 'West Bank'])->assertForbidden();
+        $this->postJson("/api/transactions/$in48/project", ['projectId' => (int) $wbProject])->assertForbidden();
+        $this->postJson("/api/transactions/$in48/project", ['projectId' => (int) $p48])->assertOk();
+        $this->postJson('/api/clients', ['name' => 'Ramallah Co', 'type' => 'End User', 'region' => 'West Bank'])->assertForbidden();
+        $wbClient = Client::where('name', 'C')->value('id');
+        $this->putJson("/api/clients/$wbClient", ['name' => 'Renamed', 'type' => 'End User', 'region' => 'West Bank'])->assertForbidden();
+        $this->deleteJson("/api/clients/$wbClient")->assertForbidden();
+    }
 }

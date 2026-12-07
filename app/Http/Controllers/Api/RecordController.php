@@ -135,6 +135,7 @@ class RecordController extends Controller
         [$class, , $fields] = $this->guard($request, $collection);
         $model = new $class;
         $this->fill($model, $request, $fields, true);
+        $this->checkRegion($request, $collection, $model);
         if ($collection === 'currencies') {
             $this->uniqueCode($model);
         }
@@ -151,7 +152,9 @@ class RecordController extends Controller
     {
         [$class, , $fields] = $this->guard($request, $collection);
         $model = $class::findOrFail($id);
+        $this->checkRegion($request, $collection, $model);
         $this->fill($model, $request, $fields, false);
+        $this->checkRegion($request, $collection, $model);
         if ($collection === 'currencies') {
             $this->uniqueCode($model);
         }
@@ -168,6 +171,7 @@ class RecordController extends Controller
     {
         [$class] = $this->guard($request, $collection);
         $model = $class::findOrFail($id);
+        $this->checkRegion($request, $collection, $model);
 
         if ($collection === 'clients' && Transaction::where('client_id', $id)->where('status', '!=', 'Cancelled')->exists()) {
             return response()->json(['message' => 'This contact has deals on record. Cancel them first, or keep the contact.'], 409);
@@ -231,6 +235,14 @@ class RecordController extends Controller
         $currency->code = strtoupper($currency->code);
         if (Currency::where('code', $currency->code)->where('id', '!=', $currency->id ?? 0)->exists()) {
             throw ValidationException::withMessages(['code' => $currency->code.' is already in the list.']);
+        }
+    }
+
+    /** An account kept to one region keeps to that region's contacts. */
+    private function checkRegion(Request $request, string $collection, Model $model): void
+    {
+        if ($collection === 'clients' && ! $request->user()->inRegion('contacts', $model->region)) {
+            abort(403, 'Your account works only with '.($request->user()->regionFor('contacts') === '48 Region' ? '48' : 'West Bank').' contacts.');
         }
     }
 
