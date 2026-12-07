@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Support\RecycleBin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Projects: the place being fitted (an apartment, a villa, a shop...). A project
@@ -27,6 +28,7 @@ class ProjectController extends Controller
             'type' => $s.'required|in:'.implode(',', Project::TYPES),
             'clientId' => 'nullable|integer|exists:clients,id',
             'notes' => 'nullable|string|max:5000',
+            'workStage' => 'nullable|in:'.implode(',', Project::WORK_STAGES),
         ];
     }
 
@@ -61,6 +63,14 @@ class ProjectController extends Controller
     {
         $data = $request->validate($this->rules(false));
         $this->fill($project, $data);
+        if (array_key_exists('workStage', $data) && $data['workStage'] !== $project->work_stage) {
+            // Installation and what follows come once the offer has been delivered.
+            if ($data['workStage'] && ! $project->offers()->where('status', 'Delivered')->exists()) {
+                throw ValidationException::withMessages(['workStage' => 'The project moves to '.$data['workStage'].' once its offer is delivered.']);
+            }
+            $project->work_stage = $data['workStage'];
+            $project->work_stage_date = $data['workStage'] ? now()->toDateString() : null;
+        }
         $project->save();
 
         return response()->json(['id' => (string) $project->id]);

@@ -279,7 +279,7 @@
             <input type="search" data-pf="q" placeholder="Search project, number, city, client, notes…" autocomplete="off">
             <select data-pf="region" aria-label="Region"><option value="">West Bank and 48</option><option>West Bank</option><option>48 Region</option></select>
             <select data-pf="city" aria-label="City"></select>
-            <select data-pf="stage" aria-label="Stage"><option value="">Any stage</option><option value="none">No offer yet</option><option>Quotation</option><option>Agreement</option><option>Invoiced</option><option>Delivered</option><option>Cancelled</option></select>
+            <select data-pf="stage" aria-label="Stage"><option value="">Any stage</option><option value="none">No offer yet</option><option>Quotation</option><option>Agreement</option><option>Invoiced</option><option>Delivered</option><option>Installation</option><option>Programming</option><option>Support</option><option>Handover</option><option>Cancelled</option></select>
             <span class="tiny faint" id="pf-count"></span>
             <button class="btn quiet sm" type="button" id="pf-clear" hidden>Clear filters</button>
           </div>

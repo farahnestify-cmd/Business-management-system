@@ -797,7 +797,8 @@ function dealStage(t){
   return t.status==="Invoiced" && deliveredSome(t) ? '<span class="pill info">Part delivered</span>' : stagePill(t.status);
 }
 function stagePill(s){
-  var m={Quotation:"neutral", Agreement:"accent", Invoiced:"info", Delivered:"good", Cancelled:"bad"};
+  var m={Quotation:"neutral", Agreement:"accent", Invoiced:"info", Delivered:"good", Cancelled:"bad",
+    Installation:"warn", Programming:"accent", Support:"info", Handover:"good"};
   return '<span class="pill '+(m[s]||"neutral")+'">'+esc(s||"—")+'</span>';
 }
 function payPill(tx){
@@ -2996,8 +2997,36 @@ function projectMain(p){
   return offers.filter(isLive)[0] || offers[0] || null;
 }
 function projectNumber(p){ var m=projectMain(p); return m ? rootRefOf(m) : ""; }
-function projectStageName(p){ var m=projectMain(p); return m ? m.status : ""; }
-function projectStage(p){ var m=projectMain(p); return m ? dealStage(m) : '<span class="pill neutral">No offer yet</span>'; }
+/* After the offer is delivered the project goes on: installation, programming, support, handover. */
+var WORK_STAGES=["Installation","Programming","Support","Handover"];
+var PROJECT_PATH=["Quotation","Agreement","Invoiced","Delivered"].concat(WORK_STAGES);
+function projectDelivered(p){ var m=projectMain(p); return !!(m && m.status==="Delivered"); }
+function projectStageName(p){
+  var m=projectMain(p); if(!m) return "";
+  return m.status==="Delivered" && p.workStage ? p.workStage : m.status;
+}
+function projectStage(p){
+  var m=projectMain(p); if(!m) return '<span class="pill neutral">No offer yet</span>';
+  return m.status==="Delivered" && p.workStage ? stagePill(p.workStage) : dealStage(m);
+}
+function projectNextStage(p){
+  if(!projectDelivered(p)) return null;
+  var i=WORK_STAGES.indexOf(p.workStage||"");
+  return i<WORK_STAGES.length-1 ? WORK_STAGES[i+1] : null;
+}
+function setProjectStage(p, stage, msg){
+  send("PUT", "projects/"+p.id, {workStage:stage}, function(){ openProject(p.id); }, msg);
+}
+/* The whole way from quotation to handover, with the project's place on it. */
+function projectPathHtml(p){
+  var now=projectStageName(p), at=PROJECT_PATH.indexOf(now), cancelled=now==="Cancelled";
+  return '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center">'+PROJECT_PATH.map(function(s, i){
+    var done=!cancelled && at>=0 && i<at, here=i===at;
+    return '<span class="tiny" style="padding:3px 8px; border-radius:999px; '+
+      (here ? 'background:var(--text); color:var(--bg); font-weight:600' : (done ? 'background:var(--line)' : 'color:var(--text-3); border:1px dashed var(--line-strong)'))+'">'+
+      (done ? '✓ ' : '')+esc(s)+'</span>'+(i<PROJECT_PATH.length-1 ? '<span class="tiny faint">›</span>' : '');
+  }).join("")+'</div>';
+}
 function projectPlace(p){ return (p.city ? p.city+" · " : "")+(p.region==="48 Region" ? "48 (Inside)" : "West Bank"); }
 
 var projectF={q:"", region:"", city:"", stage:""};
@@ -3021,7 +3050,7 @@ function renderProjects(){
   citySel.innerHTML='<option value="">All cities</option>'+projectCities().map(function(c){ return '<option>'+esc(c)+'</option>'; }).join("");
   citySel.value=projectF.city;
   $("pf-clear").hidden=!projectFilterOn();
-  var going=all.filter(function(p){ var s=projectStageName(p); return s && s!=="Delivered" && s!=="Cancelled"; });
+  var going=all.filter(function(p){ var s=projectStageName(p); return s && s!=="Handover" && s!=="Cancelled"; });
   $("projects-figs").innerHTML =
     figure("Projects", String(all.length)) +
     figure("In progress", String(going.length)) +
@@ -3066,6 +3095,13 @@ function openProject(id){
       '<div class="kv"><span class="k">City</span><span class="v">'+esc(p.city||"—")+'</span></div>'+
       '<div class="kv"><span class="k">Client</span><span class="v">'+esc(c ? c.name : "—")+'</span></div>'+
     '</div>'+
+    '<div class="section"><p class="eyebrow">Progress</p>'+projectPathHtml(p)+
+      (projectDelivered(p) ? '<div style="display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap">'+
+        (projectNextStage(p) ? '<button class="btn sm primary" type="button" id="pj-next">Move to '+esc(projectNextStage(p))+'</button>' : '<span class="tiny">Handed over'+(p.workStageDate ? ' on '+fmtDate(p.workStageDate) : '')+'.</span>')+
+        (p.workStage ? '<button class="btn quiet sm" type="button" id="pj-back">Step back</button>' : '')+
+        (p.workStage && p.workStageDate && p.workStage!=="Handover" ? '<span class="tiny faint">'+esc(p.workStage)+' since '+fmtDate(p.workStageDate)+'</span>' : '')+
+      '</div>' : '<p class="tiny faint" style="margin-top:8px">Installation, programming, support and handover follow once the offer is delivered.</p>')+
+    '</div>'+
     '<div class="section"><p class="eyebrow">Notes</p><p class="tiny" style="white-space:pre-wrap">'+(p.notes ? esc(p.notes) : '<span class="faint">No notes.</span>')+'</p></div>'+
     '<div class="section"><p class="eyebrow">Price offers</p><div class="panel"><div class="table-wrap"><table>'+
       '<thead><tr><th>Reference</th><th>Client</th><th>Stage</th><th class="num">Total</th><th></th></tr></thead><tbody>'+
@@ -3094,6 +3130,13 @@ function openProject(id){
     });
   });
   $("pj-edit").addEventListener("click", function(){ closeDrawer(); editProject(p); });
+  if($("pj-next")) $("pj-next").addEventListener("click", function(){
+    var s=projectNextStage(p); setProjectStage(p, s, p.name+" moved to "+s);
+  });
+  if($("pj-back")) $("pj-back").addEventListener("click", function(){
+    var i=WORK_STAGES.indexOf(p.workStage), s=i>0 ? WORK_STAGES[i-1] : null;
+    setProjectStage(p, s, p.name+" is back at "+(s||"Delivered"));
+  });
   $("pj-link").addEventListener("click", function(){ linkOfferToProject(p); });
   $("pj-offer").addEventListener("click", function(){ closeDrawer(); newOfferForProject(p); });
 }

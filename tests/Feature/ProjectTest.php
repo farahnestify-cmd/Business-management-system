@@ -78,4 +78,30 @@ class ProjectTest extends TestCase
         $this->postJson('/api/history/undo')->assertOk()->assertJsonPath('message', 'Undone: Edit project');
         $this->assertSame('Shop Jenin', Project::find($pid)->name);
     }
+
+    public function test_after_delivery_the_project_moves_through_its_own_stages(): void
+    {
+        $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
+        $tid = $this->offer();
+        $pid = $this->postJson('/api/projects', ['name' => 'Villa', 'type' => 'Villa', 'region' => 'West Bank', 'offerId' => (int) $tid])->json('id');
+
+        // Not before the offer is delivered.
+        $this->putJson("/api/projects/$pid", ['workStage' => 'Installation'])->assertStatus(422);
+        foreach (['Agreement', 'Invoiced'] as $s) {
+            $this->postJson("/api/transactions/$tid/advance", ['status' => $s])->assertOk();
+        }
+        $this->postJson("/api/transactions/$tid/deliver")->assertOk();
+
+        foreach (['Installation', 'Programming', 'Support', 'Handover'] as $stage) {
+            $this->putJson("/api/projects/$pid", ['workStage' => $stage])->assertOk();
+            $this->assertSame($stage, Project::find($pid)->work_stage);
+        }
+        $this->assertNotNull($this->getJson('/api/bootstrap')->json('projects.0.workStageDate'));
+        $this->putJson("/api/projects/$pid", ['workStage' => 'Painting'])->assertStatus(422);
+        // Editing other details keeps the stage.
+        $this->putJson("/api/projects/$pid", ['name' => 'Villa 2'])->assertOk();
+        $this->assertSame('Handover', Project::find($pid)->work_stage);
+        $this->putJson("/api/projects/$pid", ['workStage' => null])->assertOk();
+        $this->assertNull(Project::find($pid)->work_stage);
+    }
 }

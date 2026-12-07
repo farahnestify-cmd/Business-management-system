@@ -11,6 +11,9 @@ class Project extends Model
 
     public const TYPES = ['Apartment', 'Villa', 'Building', 'Office', 'Shop'];
 
+    /** The project's own stages, after its offer is delivered. */
+    public const WORK_STAGES = ['Installation', 'Programming', 'Support', 'Handover'];
+
     protected $guarded = [];
 
     public function offers(): HasMany
@@ -28,6 +31,8 @@ class Project extends Model
             'type' => $this->type,
             'clientId' => self::sid($this->client_id),
             'notes' => (string) $this->notes,
+            'workStage' => $this->work_stage,
+            'workStageDate' => self::d($this->work_stage_date),
             'createdAt' => optional($this->created_at)->toIso8601String(),
         ];
     }
