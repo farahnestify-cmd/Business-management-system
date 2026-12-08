@@ -2226,8 +2226,8 @@ function openDocIn(t, kind, updated){
     $("doc").innerHTML = docPage(sheet);
   } else {
     var bullets=curWording(t, String(s.offerNotes||"")).split("\n").map(function(x){ return x.trim(); }).filter(Boolean);
-    var logoOrName = function(dark){ return s.logo ? '<img src="'+esc(dark ? s.logo : (whiteLogo.url||s.logo))+'" alt="'+esc(s.name||"")+'">'
-      : '<div class="d-cover-word"'+(dark?' style="color:#161A16"':'')+'>'+esc(s.name||"nestify")+'</div>'; };
+    /* The first and last pages carry the registered nestify wordmark, at the size the name had there. */
+    var logoOrName = function(){ return '<img class="d-wordmark" src="'+BASE+'/assets/img/nestify-mark.svg" alt="nestify">'; };
     /* A white cover: who it is for at the top, the logo in the middle, the welcome line at the foot. */
     var cover =
       '<div class="d-cover">'+
