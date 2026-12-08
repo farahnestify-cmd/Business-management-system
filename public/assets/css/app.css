@@ -382,6 +382,8 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-back img{max-width:48%; max-height:90px; object-fit:contain}
 /* nestify® on the cover and the back page: the word as wide as the 84px name it replaces, the ® beside it. */
 #doc .d-cover-mid img.d-wordmark, #doc .d-back img.d-wordmark{width:309px; max-width:none; max-height:none; height:auto}
+/* On the cover the word itself sits on the centre line (the ® hangs to its right): 309px wide, of which the ® takes 33px. */
+#doc .d-cover-mid img.d-wordmark{margin-left:33px}
 #doc .d-back-tag{margin-top:14px; font-size:13px; color:#8B928B}
 /* On the branded pages the bar is the letterhead, so the sheet's own wordmark and contact strip would repeat it. */
 #doc .d-page-bar .d-mark, #doc .d-page-bar .d-foot{display:none}
