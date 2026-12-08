@@ -118,6 +118,27 @@ class RecordController extends Controller
         };
     }
 
+    /** Arrange a stock list: ids in the order they should be shown. */
+    public function arrange(Request $request)
+    {
+        $data = $request->validate(['kind' => 'required|in:product,base,cover', 'ids' => 'required|array|max:5000', 'ids.*' => 'integer']);
+        $class = ['product' => Product::class, 'base' => Base::class, 'cover' => Cover::class][$data['kind']];
+        DB::transaction(function () use ($class, $data) {
+            $at = array_flip(array_values(array_unique($data['ids'])));
+            // Items left out keep their turn after the ones sent.
+            $rest = count($at);
+            foreach ($class::orderBy('position')->orderBy('id')->get() as $item) {
+                $pos = isset($at[$item->id]) ? $at[$item->id] + 1 : ++$rest;
+                if ((int) $item->position !== $pos) {
+                    $item->position = $pos;
+                    $item->save(); // one by one, so undo sees each move
+                }
+            }
+        });
+
+        return response()->json(['ok' => true]);
+    }
+
     /** One of a base's pictures for a cover type. */
     public function typeImage(int $id, string $code, int $i)
     {
@@ -136,6 +157,10 @@ class RecordController extends Controller
         $model = new $class;
         $this->fill($model, $request, $fields, true);
         $this->checkRegion($request, $collection, $model);
+        // A new stock item goes to the end of its list.
+        if (in_array($collection, ['products', 'bases', 'covers'], true)) {
+            $model->position = (int) $class::max('position') + 1;
+        }
         if ($collection === 'currencies') {
             $this->uniqueCode($model);
         }

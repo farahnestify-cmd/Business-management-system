@@ -2434,8 +2434,78 @@ function filterCount(key, shown, total){
   if(el) el.textContent = shown===total ? "" : shown+" of "+total;
 }
 document.querySelectorAll("[data-ff]").forEach(function(inp){
-  inp.addEventListener("input", function(){ invF[inp.dataset.ff][inp.dataset.k]=inp.value; renderInventory(); });
+  inp.addEventListener("input", function(){ invF[inp.dataset.ff][inp.dataset.k]=inp.value; invPage[inp.dataset.ff]=1; renderInventory(); });
 });
+
+/* ---------- Stock lists: ten to a page, in the order the owner arranges them ---------- */
+var PER_PAGE=10;
+var invPage={products:1, bases:1, covers:1};
+var STOCK_LIST={products:"product", bases:"base", covers:"cover"};
+/* The rows of the page being shown; the page buttons go under the table. */
+function pageOf(key, rows){
+  var pages=Math.max(1, Math.ceil(rows.length/PER_PAGE));
+  if(invPage[key]>pages) invPage[key]=pages;
+  var at=invPage[key], from=(at-1)*PER_PAGE;
+  var el=document.querySelector('[data-pager="'+key+'"]');
+  if(el){
+    el.hidden = pages<2;
+    el.innerHTML = pages<2 ? "" :
+      '<button type="button" class="btn quiet sm" data-pg="'+(at-1)+'"'+(at<=1?" disabled":"")+' aria-label="Previous page">‹</button>'+
+      Array.apply(null, {length:pages}).map(function(_, i){
+        return '<button type="button" class="btn sm'+(i+1===at?" primary":" quiet")+'" data-pg="'+(i+1)+'">'+(i+1)+'</button>';
+      }).join("")+
+      '<button type="button" class="btn quiet sm" data-pg="'+(at+1)+'"'+(at>=pages?" disabled":"")+' aria-label="Next page">›</button>'+
+      '<span class="tiny faint">'+(from+1)+'–'+Math.min(rows.length, from+PER_PAGE)+' of '+rows.length+'</span>';
+    el.querySelectorAll("[data-pg]").forEach(function(b){
+      b.addEventListener("click", function(){ invPage[key]=Number(b.dataset.pg); renderInventory(); });
+      /* Dropping a row on a page number moves it to the top of that page. */
+      b.addEventListener("dragover", function(e){ if(dragRow && dragRow.key===key){ e.preventDefault(); b.classList.add("drop-on"); } });
+      b.addEventListener("dragleave", function(){ b.classList.remove("drop-on"); });
+      b.addEventListener("drop", function(e){
+        e.preventDefault(); b.classList.remove("drop-on");
+        if(!dragRow || dragRow.key!==key) return;
+        var target=rows[(Number(b.dataset.pg)-1)*PER_PAGE];
+        if(target) moveStock(key, dragRow.id, target.id, false);
+      });
+    });
+  }
+  return rows.slice(from, from+PER_PAGE);
+}
+/* Drag a row by its handle to change the order (for accounts that may edit stock). */
+var dragRow=null;
+function dragHandle(){ return can("inventory",2) ? '<span class="drag" title="Drag to change the order">⋮⋮</span>' : ''; }
+function wireDrag(key, tbody){
+  if(!can("inventory",2)) return;
+  tbody.querySelectorAll("tr[data-edit]").forEach(function(tr){
+    var id=tr.dataset.edit.split(":")[1];
+    tr.draggable=true;
+    tr.addEventListener("dragstart", function(e){ dragRow={key:key, id:id}; tr.classList.add("dragging"); e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain", id); }catch(x){} });
+    tr.addEventListener("dragend", function(){ tr.classList.remove("dragging"); dragRow=null; clearDropMarks(); });
+    tr.addEventListener("dragover", function(e){
+      if(!dragRow || dragRow.key!==key || dragRow.id===id) return;
+      e.preventDefault(); clearDropMarks();
+      var r=tr.getBoundingClientRect(), after=e.clientY > r.top + r.height/2;
+      tr.classList.add(after ? "drop-after" : "drop-before");
+    });
+    tr.addEventListener("drop", function(e){
+      e.preventDefault();
+      if(!dragRow || dragRow.key!==key || dragRow.id===id) return;
+      var after=tr.classList.contains("drop-after"); clearDropMarks();
+      moveStock(key, dragRow.id, id, after);
+    });
+  });
+}
+function clearDropMarks(){ document.querySelectorAll(".drop-before,.drop-after").forEach(function(x){ x.classList.remove("drop-before","drop-after"); }); }
+/* Put one item before (or after) another in the whole list, and save the new order. */
+function moveStock(key, id, targetId, after){
+  var list=state[key].map(function(x){ return x.id; }).filter(function(x){ return x!==id; });
+  var at=list.indexOf(targetId); if(at<0) return;
+  list.splice(after ? at+1 : at, 0, id);
+  /* Show it straight away; the server's order follows on the reload. */
+  state[key]=list.map(function(x){ return byId(state[key], x); });
+  renderInventory();
+  send("POST", "stock_order", {kind:STOCK_LIST[key], ids:list.map(Number)}, null, "Order saved");
+}
 function renderInventory(){
   renderCoverTypes();
   fillGroup("products", "All categories", state.products.map(function(p){ return p.category; }));
@@ -2457,32 +2527,36 @@ function renderInventory(){
     figure("Units on hand", String(units)) +
     figure("Below reorder point", String(lowCount));
 
-  $("inv-products").innerHTML = products.length ? products.map(function(p){
+  $("inv-products").innerHTML = products.length ? pageOf("products", products).map(function(p){
     return '<tr class="clickable" data-edit="product:'+p.id+'">'+
-      '<td class="strong">'+esc(p.name)+'</td><td class="tiny muted">'+esc(p.category||"")+'</td>'+
+      '<td class="strong">'+dragHandle()+esc(p.name)+'</td><td class="tiny muted">'+esc(p.category||"")+'</td>'+
       '<td class="num c-cost">'+(itemCost(p)>0?money(itemCost(p)):'<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+num(p.stockOnHand)+'</td><td class="num">'+reservedFor("product",p.id)+'</td>'+
       '<td class="num">'+(incomingFor("product",p.id)||'<span class="faint">—</span>')+'</td>'+
       '<td class="num strong">'+availCell("product",p)+'</td><td>'+stockPill("product",p)+'</td></tr>';
   }).join("") : emptyRow(8, state.products.length ? "Nothing matches the search." : "No products yet.");
 
-  $("inv-bases").innerHTML = bases.length ? bases.map(function(b){
+  $("inv-bases").innerHTML = bases.length ? pageOf("bases", bases).map(function(b){
     return '<tr class="clickable" data-edit="base:'+b.id+'">'+
-      '<td class="strong">'+esc(b.name)+'</td><td class="tiny muted">'+esc(b.line||"")+'</td>'+
+      '<td class="strong">'+dragHandle()+esc(b.name)+'</td><td class="tiny muted">'+esc(b.line||"")+'</td>'+
       '<td class="num c-cost">'+(itemCost(b)>0?money(itemCost(b)):'<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+num(b.stockOnHand)+'</td><td class="num">'+reservedFor("base",b.id)+'</td>'+
       '<td class="num">'+(incomingFor("base",b.id)||'<span class="faint">—</span>')+'</td>'+
       '<td class="num strong">'+availCell("base",b)+'</td><td>'+stockPill("base",b)+'</td></tr>';
   }).join("") : emptyRow(8, state.bases.length ? "Nothing matches the search." : "No bases yet.");
 
-  $("inv-covers").innerHTML = covers.length ? covers.map(function(c){
+  $("inv-covers").innerHTML = covers.length ? pageOf("covers", covers).map(function(c){
     return '<tr class="clickable" data-edit="cover:'+c.id+'">'+
-      '<td class="strong">'+esc(c.name)+'</td><td class="tiny muted">'+esc(c.line||"")+'</td>'+
+      '<td class="strong">'+dragHandle()+esc(c.name)+'</td><td class="tiny muted">'+esc(c.line||"")+'</td>'+
       '<td class="tiny muted">'+esc(c.finish||"")+'</td>'+
       '<td class="num c-cost">'+(itemCost(c)>0?money(itemCost(c)):'<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+num(c.stockOnHand)+'</td><td class="num">'+reservedFor("cover",c.id)+'</td>'+
       '<td class="num strong">'+availCell("cover",c)+'</td><td>'+stockPill("cover",c)+'</td></tr>';
   }).join("") : emptyRow(8, state.covers.length ? "Nothing matches the search." : "No covers yet.");
+  if(!products.length) pageOf("products", []);
+  if(!bases.length) pageOf("bases", []);
+  if(!covers.length) pageOf("covers", []);
+  wireDrag("products", $("inv-products")); wireDrag("bases", $("inv-bases")); wireDrag("covers", $("inv-covers"));
 
   document.querySelectorAll("#inv-pane-stock [data-edit]").forEach(function(r){
     r.addEventListener("click", function(){

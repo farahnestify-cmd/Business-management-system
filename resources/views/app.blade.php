@@ -161,6 +161,7 @@
               <thead><tr><th>Product</th><th>Category</th><th class="num c-cost">Cost</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Incoming</th><th class="num">Available</th><th>Status</th></tr></thead>
               <tbody id="inv-products"></tbody>
             </table></div></div>
+            <div class="pager" data-pager="products" hidden></div>
           </div>
           <div class="section" style="margin-top:26px">
             <div class="section-head">
@@ -172,6 +173,7 @@
               <thead><tr><th>Base</th><th>Line</th><th class="num c-cost">Cost</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Incoming</th><th class="num">Available</th><th>Status</th></tr></thead>
               <tbody id="inv-bases"></tbody>
             </table></div></div>
+            <div class="pager" data-pager="bases" hidden></div>
           </div>
           <div class="section" style="margin-top:26px">
             <div class="section-head">
@@ -194,6 +196,7 @@
               <thead><tr><th>Cover</th><th>Type</th><th>Finish</th><th class="num c-cost">Cost</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th>Status</th></tr></thead>
               <tbody id="inv-covers"></tbody>
             </table></div></div>
+            <div class="pager" data-pager="covers" hidden></div>
           </div>
         </div>
 

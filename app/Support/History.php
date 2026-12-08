@@ -123,6 +123,14 @@ class History
             if ($after == $t['before']) {
                 continue;
             }
+            // A row that was edited keeps only the columns that changed (a picture
+            // that stayed the same is not copied into every step).
+            if ($after !== null && $t['before'] !== null) {
+                $cols = array_keys(array_filter($after, fn ($v, $k) => ! array_key_exists($k, $t['before']) || $t['before'][$k] != $v, ARRAY_FILTER_USE_BOTH));
+                $t['before'] = array_intersect_key($t['before'], array_flip($cols));
+                $after = array_intersect_key($after, array_flip($cols));
+                $t['partial'] = true;
+            }
             $changes[] = $t + ['after' => $after];
         }
         self::$touched = [];
@@ -173,6 +181,10 @@ class History
                 foreach ($changes as $c) {
                     $now = DB::table($c['table'])->where('id', $c['id'])->lockForUpdate()->first();
                     $now = $now ? (array) $now : null;
+                    // An edited row is compared on the columns the step changed.
+                    if (! empty($c['partial']) && $now !== null) {
+                        $now = array_intersect_key($now, $c[$from]);
+                    }
                     if ($now != $c[$from]) {
                         throw new RuntimeException('This was changed again since (by you or someone else), so it cannot be '.($back ? 'undone' : 'redone').' without losing that change.');
                     }

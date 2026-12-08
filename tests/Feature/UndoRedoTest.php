@@ -130,4 +130,33 @@ class UndoRedoTest extends TestCase
         $this->assertSame('Kept', Client::find($id)->name);
         $this->assertCount(0, $this->getJson('/api/bootstrap')->json('trash'));
     }
+
+    public function test_the_stock_order_can_be_arranged_and_undone(): void
+    {
+        $this->actingAs($this->owner());
+        $ids = [];
+        foreach (['A', 'B', 'C'] as $n) {
+            $ids[$n] = (int) $this->postJson('/api/products', ['name' => $n, 'category' => 'Accessory', 'imageData' => 'data:image/png;base64,'.str_repeat('A', 4000)])->json('id');
+        }
+        $names = fn () => array_column($this->getJson('/api/bootstrap')->json('products'), 'name');
+        $this->assertSame(['A', 'B', 'C'], $names());
+
+        $this->postJson('/api/stock_order', ['kind' => 'product', 'ids' => [$ids['C'], $ids['A'], $ids['B']]])->assertOk();
+        $this->assertSame(['C', 'A', 'B'], $names());
+        // A new item goes to the end.
+        $this->postJson('/api/products', ['name' => 'D', 'category' => 'Accessory'])->assertCreated();
+        $this->assertSame(['C', 'A', 'B', 'D'], $names());
+        $this->postJson('/api/history/undo')->assertOk();   // the new item
+        $this->postJson('/api/history/undo')->assertOk()->assertJsonPath('message', 'Undone: Stock order');
+        $this->assertSame(['A', 'B', 'C'], $names());
+
+        // The step keeps only what moved, not the pictures.
+        $files = \Illuminate\Support\Facades\Storage::disk('local')->files('history');
+        $step = collect($files)->map(fn ($f) => \Illuminate\Support\Facades\Storage::disk('local')->get($f))->first(fn ($j) => str_contains($j, '"position"') && ! str_contains($j, '"name"'));
+        $this->assertNotNull($step);
+        $this->assertStringNotContainsString('base64', $step);
+
+        $this->actingAs(User::create(['name' => 'S', 'email' => 's@example.com', 'password' => 'secret123', 'role' => 'staff']));
+        $this->postJson('/api/stock_order', ['kind' => 'product', 'ids' => [$ids['B']]])->assertForbidden();
+    }
 }
