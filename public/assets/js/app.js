@@ -2085,7 +2085,8 @@ function prepareWhiteLogo(){
 }
 function docPage(inner, cls){ return '<div class="d-page'+(cls?" "+cls:"")+'">'+inner+'</div>'; }
 function docBrandBar(s){
-  return '<div class="d-bar">'+(s.logo ? '<img class="d-logo" src="'+esc(s.logo)+'" alt="'+esc(s.name||"")+'">' : '<span class="d-word">'+esc(s.name||"nestify")+'</span>')+
+  /* The nestify wordmark (without the ®) at the top left of the inside pages. */
+  return '<div class="d-bar"><img class="d-word-mark" src="'+BASE+'/assets/img/nestify-word.svg" alt="nestify">'+
     '<span class="d-bar-r">'+esc(s.tagline||"")+'</span></div>';
 }
 function docFootBar(s, page, of){
