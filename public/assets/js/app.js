@@ -422,7 +422,7 @@ function api(method, path, body){
 function reload(){
   if(loading) return loading;
   loading = api("GET", "bootstrap").then(function(d){
-    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects"].forEach(function(k){
+    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories"].forEach(function(k){
       state[k] = d[k] || [];
     });
     state.user = d.user;
@@ -2437,6 +2437,51 @@ document.querySelectorAll("[data-ff]").forEach(function(inp){
   inp.addEventListener("input", function(){ invF[inp.dataset.ff][inp.dataset.k]=inp.value; invPage[inp.dataset.ff]=1; renderInventory(); });
 });
 
+/* ---------- Product categories: kept in the Categories window ---------- */
+function categoryNames(keep){
+  var names=(state.categories||[]).map(function(c){ return c.name; });
+  if(keep && names.indexOf(keep)<0) names.push(keep); /* a product keeps a category even if it left the list */
+  return names.length ? names : ["Other"];
+}
+function editCategories(){
+  var cats=state.categories||[];
+  openForm("Product categories", [
+    {html:'<div class="panel"><div class="table-wrap"><table><tbody>'+
+      (cats.length ? cats.map(function(c){
+        return '<tr><td><input type="text" data-cat="'+c.id+'" value="'+esc(c.name)+'" maxlength="40" aria-label="Category name"></td>'+
+          '<td class="tiny muted" style="white-space:nowrap">'+c.products+' product'+(c.products===1?'':'s')+'</td>'+
+          '<td style="width:1%"><button class="btn quiet sm" type="button" data-cat-del="'+c.id+'" aria-label="Delete '+esc(c.name)+'"'+
+            (c.products ? ' title="Move its products to another category first" disabled' : '')+'>×</button></td></tr>';
+      }).join("") : emptyRow(3, "No categories yet."))+
+    '</tbody></table></div></div>'},
+    {fields:[{id:"cat-new", label:"Add a category", value:"", placeholder:"e.g. Sensors"}]},
+    {note:"Change a name and press Save: the products in it move with it. A category can be deleted once no product is in it."}
+  ], function(){
+    var jobs=[];
+    document.querySelectorAll("[data-cat]").forEach(function(inp){
+      var c=byId(cats, inp.dataset.cat), name=inp.value.trim();
+      if(c && name && name!==c.name) jobs.push(["PUT", "product_categories/"+c.id, {name:name}]);
+      if(c && !name){ toast("A category needs a name", true); jobs=null; }
+    });
+    if(!jobs) return false;
+    if(val("cat-new")) jobs.push(["POST", "product_categories", {name:val("cat-new")}]);
+    if(!jobs.length) return;
+    /* One change after another, then the list is read again. */
+    jobs.reduce(function(p, j){ return p.then(function(){ return api(j[0], j[1], j[2]); }); }, Promise.resolve())
+      .then(function(){ return reload().then(function(){ toast("Categories saved"); }); })
+      .catch(function(e){ reload(); toast(e.message, true); });
+  });
+  $("form-body").querySelectorAll("[data-cat-del]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var c=byId(cats, b.dataset.catDel);
+      if(!c || !window.confirm('Delete the category "'+c.name+'"?')) return;
+      api("DELETE", "product_categories/"+c.id).then(function(){ return reload(); })
+        .then(function(){ toast("Category deleted"); editCategories(); })
+        .catch(function(e){ toast(e.message, true); });
+    });
+  });
+}
+
 /* ---------- Stock lists: ten to a page, in the order the owner arranges them ---------- */
 var PER_PAGE=10;
 var invPage={products:1, bases:1, covers:1};
@@ -2577,6 +2622,7 @@ function wireAddButtons(){
       if(k==="client") editClient(null);
       if(k==="tier") editTier(null);
       if(k==="ctype") editCoverType(null);
+      if(k==="categories") editCategories();
       if(k==="expense") editExpense(null);
       if(k==="employee") editEmployee(null);
     });
@@ -2686,7 +2732,7 @@ function editStock(kind, item){
        placeholder: kind==="base" ? "1-gang Zigbee switch" : "Smart door lock"},
       kind==="base"
         ? {id:"f-line", label:"Line", value:d.line, placeholder:"Q"}
-        : {id:"f-category", label:"Category", type:"select", options:["Door Lock","Switch","KNX Component","DNAKE","Accessory","Other"], value:d.category}]});
+        : {id:"f-category", label:"Category", type:"select", options:categoryNames(d.category), value:d.category || categoryNames()[0]}]});
     groups.push({heading:"Price book — West Bank"});
     groups.push({fields:[
       {id:"f-dwb", label:"Dealer", type:"number", step:"0.01", value:num(d.dealerPriceWB)},
@@ -4420,6 +4466,7 @@ editClient = viewOnlyUnless("contacts", editClient);
 editProject = viewOnlyUnless("projects", editProject);
 editStock = viewOnlyUnless("inventory", editStock);
 editCoverType = viewOnlyUnless("inventory", editCoverType);
+editCategories = viewOnlyUnless("inventory", editCategories);
 editService = viewOnlyUnless("inventory", editService);
 editSet = viewOnlyUnless("sales", editSet);
 editOrder = viewOnlyUnless("purchasing", editOrder);

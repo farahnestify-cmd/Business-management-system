@@ -18,6 +18,7 @@ use App\Models\PayrollPayment;
 use App\Models\PriceTier;
 use App\Models\Project;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -75,6 +76,7 @@ class BootstrapController extends Controller
             'products' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Product::orderBy('position')->orderBy('name')->get()) : [],
             'bases' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Base::orderBy('position')->orderBy('line')->orderBy('name')->get()) : [],
             'covers' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Cover::orderBy('position')->orderBy('line')->orderBy('name')->get()) : [],
+            'categories' => $api(ProductCategory::orderBy('name')->get()),
             'transactions' => $deals,
             'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),

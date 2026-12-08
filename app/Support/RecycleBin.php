@@ -17,6 +17,7 @@ use App\Models\PayrollPayment;
 use App\Models\PriceTier;
 use App\Models\Project;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
 use App\Models\Supplier;
@@ -45,6 +46,7 @@ class RecycleBin
         'project' => [Project::class, 'Project'],
         'price_tier' => [PriceTier::class, 'Price tier'],
         'cover_type' => [CoverType::class, 'Cover type'],
+        'product_category' => [ProductCategory::class, 'Product category'],
         'currency' => [Currency::class, 'Currency'],
         'employee' => [Employee::class, 'Person'],
         'expense' => [Expense::class, 'Expense'],

@@ -11,6 +11,7 @@ use App\Models\Currency;
 use App\Models\Employee;
 use App\Models\PriceTier;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\Service;
 use App\Models\StockItem;
 use App\Models\Supplier;
@@ -103,6 +104,9 @@ class RecordController extends Controller
                 'targetYear' => ['target_year', 'numeric|min:0'],
                 'active' => ['active', 'boolean'],
             ]],
+            'product_categories' => [ProductCategory::class, 'inventory', [
+                'name' => ['name', 'required|string|max:40'],
+            ]],
             'services' => [Service::class, 'inventory', $name + [
                 'unit' => ['unit', 'nullable|string|max:40'],
                 'rate' => ['rate', 'numeric|min:0'],
@@ -167,6 +171,9 @@ class RecordController extends Controller
         if ($collection === 'cover_types') {
             $this->uniqueType($model);
         }
+        if ($collection === 'product_categories') {
+            $this->uniqueCategory($model);
+        }
         $this->checkImage($model);
         BigValues::save($model, ['image_data', 'type_images']);
 
@@ -186,6 +193,19 @@ class RecordController extends Controller
         if ($collection === 'cover_types') {
             $this->uniqueType($model);
         }
+        if ($collection === 'product_categories') {
+            $this->uniqueCategory($model);
+            // Renaming a category takes its products along.
+            if ($model->isDirty('name')) {
+                $old = $model->getOriginal('name');
+                DB::transaction(function () use ($model, $old) {
+                    $model->save();
+                    Product::where('category', $old)->get()->each->update(['category' => $model->name]);
+                });
+
+                return response()->json(['id' => (string) $model->id]);
+            }
+        }
         $this->checkImage($model);
         BigValues::save($model, ['image_data', 'type_images']);
 
@@ -201,13 +221,16 @@ class RecordController extends Controller
         if ($collection === 'clients' && Transaction::where('client_id', $id)->where('status', '!=', 'Cancelled')->exists()) {
             return response()->json(['message' => 'This contact has deals on record. Cancel them first, or keep the contact.'], 409);
         }
+        if ($collection === 'product_categories' && ($n = Product::where('category', $model->name)->count())) {
+            return response()->json(['message' => $n.' product'.($n > 1 ? 's are' : ' is').' in "'.$model->name.'". Move '.($n > 1 ? 'them' : 'it').' to another category first, or rename this one.'], 409);
+        }
         $column = ['products' => 'product_id', 'bases' => 'base_id', 'covers' => 'cover_id'][$collection] ?? null;
         if ($column && TransactionItem::where($column, $id)->exists()) {
             return response()->json(['message' => 'This item appears on deals, so it cannot be deleted. Set its stock to zero instead.'], 409);
         }
 
         $kind = ['clients' => 'client', 'products' => 'product', 'bases' => 'base', 'covers' => 'cover',
-            'suppliers' => 'supplier', 'employees' => 'employee', 'services' => 'service', 'price_tiers' => 'price_tier', 'currencies' => 'currency', 'cover_types' => 'cover_type'][$collection];
+            'suppliers' => 'supplier', 'employees' => 'employee', 'services' => 'service', 'price_tiers' => 'price_tier', 'currencies' => 'currency', 'cover_types' => 'cover_type', 'product_categories' => 'product_category'][$collection];
         DB::transaction(fn () => RecycleBin::trash($kind, $model, $model->name ?: $model->code));
 
         return response()->json(['ok' => true, 'undo' => RecycleBin::$lastUndo]);
@@ -252,6 +275,14 @@ class RecordController extends Controller
         $type->code = strtoupper(trim($type->code));
         if (CoverType::where('code', $type->code)->where('id', '!=', $type->id ?? 0)->exists()) {
             throw ValidationException::withMessages(['code' => 'Cover type '.$type->code.' is already in the list.']);
+        }
+    }
+
+    private function uniqueCategory(Model $cat): void
+    {
+        $cat->name = trim($cat->name);
+        if (ProductCategory::whereRaw('lower(name) = ?', [mb_strtolower($cat->name)])->where('id', '!=', $cat->id ?? 0)->exists()) {
+            throw ValidationException::withMessages(['name' => 'There is already a category called '.$cat->name.'.']);
         }
     }
 

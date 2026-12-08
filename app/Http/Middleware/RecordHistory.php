@@ -23,6 +23,7 @@ class RecordHistory
         'POST extra' => 'Extra items', 'POST colours' => 'Cover colours', 'POST pay' => 'Payment stage paid',
         'POST refunds' => 'Refund', 'POST revise' => 'New version of an offer',
         'POST stock_order' => 'Stock order',
+        'POST product_categories' => 'New category', 'PUT product_categories' => 'Rename category', 'DELETE product_categories' => 'Delete category',
         'POST projects' => 'New project', 'PUT projects' => 'Edit project', 'DELETE projects' => 'Delete project',
         'POST project' => 'Offer linked to a project',
         'POST clients' => 'New contact', 'PUT clients' => 'Edit contact', 'DELETE clients' => 'Delete contact',

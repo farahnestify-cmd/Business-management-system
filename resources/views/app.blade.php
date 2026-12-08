@@ -154,7 +154,8 @@
           <div class="section">
             <div class="section-head">
               <div><h2>Finished products</h2><p class="sub">Sold as one piece — door locks, DNAKE units, WiFi switches, accessories.</p></div>
-              <button class="btn sm" type="button" data-add="product" data-need="inventory:2">Add product</button>
+              <div style="display:flex; gap:8px"><button class="btn quiet sm" type="button" data-add="categories" data-need="inventory:2">Categories</button>
+              <button class="btn sm" type="button" data-add="product" data-need="inventory:2">Add product</button></div>
             </div>
             <div class="tbl-tools"><input type="search" data-ff="products" data-k="q" placeholder="Search products…" autocomplete="off"><select data-ff="products" data-k="g" aria-label="Category"></select><select data-ff="products" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="products"></span></div>
             <div class="panel"><div class="table-wrap"><table>
