@@ -37,11 +37,22 @@ class SalesController extends Controller
             'paid' => 'nullable|numeric|min:0',
             'method' => 'nullable|in:Cash,Bank Transfer,Cheque',
             'projectId' => 'nullable|integer|exists:projects,id',
+            'salesOrder' => 'nullable|boolean',
         ]);
 
         $client = Client::findOrFail($data['clientId']);
+        $order = (bool) ($data['salesOrder'] ?? false);
         $items = $this->buildItems($data['lines']);
         $this->requireQuantity($items);
+        if ($order) {
+            // A sales order is what goes out now: no optional rows, and every cover's colour known.
+            $items = array_values(array_filter($items, fn ($i) => $i['qty'] > 0));
+            foreach ($items as $i => $item) {
+                if ($item['kind'] === 'combo' && ! $item['cover_id']) {
+                    throw ValidationException::withMessages(["lines.$i" => 'Choose the cover colour for '.$item['name'].': a sales order is delivered straight away.']);
+                }
+            }
+        }
         $settings = CompanySetting::current();
 
         $paid = (float) ($data['paid'] ?? 0);
@@ -55,13 +66,19 @@ class SalesController extends Controller
         [$rc, $tc] = $this->codes($data);
         [$cur, $rate] = $this->currency($data);
 
-        $tx = DB::transaction(function () use ($data, $client, $items, $date, $yymm, $rc, $tc, $settings, $paid, $cur, $rate) {
+        $tx = DB::transaction(function () use ($data, $client, $items, $date, $yymm, $rc, $tc, $settings, $paid, $cur, $rate, $order) {
             $seq = (int) Transaction::where('yymm', $yymm)->lockForUpdate()->max('seq') + 1;
             $tx = Transaction::create([
-                'ref_no' => $this->ref($yymm, $rc, $tc, $seq),
+                // A sales order shares the numbering, marked SO.
+                'ref_no' => ($order ? 'SO-' : '').$this->ref($yymm, $rc, $tc, $seq),
+                'kind' => $order ? 'order' : 'offer',
                 'yymm' => $yymm, 'region_code' => $rc, 'type_code' => $tc, 'seq' => $seq,
                 'client_id' => $client->id, 'client_name' => $client->name, 'client_type' => $client->type,
-                'region' => $data['region'], 'service_type' => $data['serviceType'], 'status' => 'Quotation',
+                'region' => $data['region'], 'service_type' => $data['serviceType'],
+                // A sales order skips the quotation: it is sold (invoiced) the day it is written.
+                'status' => $order ? 'Invoiced' : 'Quotation',
+                'agreement_date' => $order ? $date->toDateString() : null,
+                'invoice_date' => $order ? $date->toDateString() : null,
                 'vat_pct' => $settings->vat_pct,
                 'currency' => $cur, 'fx_rate' => $rate,
                 'discount_pct' => (float) ($data['discountPct'] ?? 0),
@@ -92,6 +109,18 @@ class SalesController extends Controller
 
             return $tx;
         });
+
+        // ...and goes out straight away: what is in stock is delivered now, the rest waits on To deliver.
+        if ($order) {
+            try {
+                $out = $this->deliver($tx)->getData(true);
+            } catch (ValidationException) {
+                $out = ['complete' => false, 'delivered' => [], 'waiting' => $tx->items()->get()->map(fn ($li) => ['name' => $li->name, 'qty' => $li->qty])->all()];
+            }
+
+            return response()->json(['id' => (string) $tx->id, 'refNo' => $tx->ref_no, 'complete' => $out['complete'] ?? false,
+                'delivered' => $out['delivered'] ?? [], 'waiting' => $out['waiting'] ?? []], 201);
+        }
 
         return response()->json(['id' => (string) $tx->id, 'refNo' => $tx->ref_no], 201);
     }

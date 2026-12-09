@@ -123,6 +123,7 @@ class Transaction extends Model
         return [
             'id' => self::sid($this->id),
             'refNo' => $this->ref_no,
+            'kind' => $this->kind ?: 'offer',
             'rootRef' => $this->root_ref ?: $this->ref_no,
             'version' => (int) ($this->version ?: 1),
             'setId' => self::sid($this->set_id),

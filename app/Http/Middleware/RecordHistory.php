@@ -18,7 +18,7 @@ class RecordHistory
 
     /** What the step is called on the Undo/Redo buttons, by method and first part of the address. */
     private const LABELS = [
-        'POST transactions' => 'New offer', 'PUT transactions' => 'Edit offer', 'POST payments' => 'Payment',
+        'POST transactions' => 'New offer or sales order', 'PUT transactions' => 'Edit offer', 'POST payments' => 'Payment',
         'POST advance' => 'Stage change', 'POST deliver' => 'Delivery', 'POST returns' => 'Return',
         'POST extra' => 'Extra items', 'POST colours' => 'Cover colours', 'POST pay' => 'Payment stage paid',
         'POST refunds' => 'Refund', 'POST revise' => 'New version of an offer',

@@ -111,6 +111,7 @@
               <button type="button" data-f="mine">Mine</button>
               <button type="button" data-f="fromsales">From sales</button>
               <button type="button" data-f="all">All</button>
+              <button type="button" data-f="orders">Sales orders</button>
               <button type="button" data-f="Quotation">Quotations</button>
               <button type="button" data-f="Agreement">Agreements</button>
               <button type="button" data-f="Invoiced">Invoiced</button>
@@ -118,7 +119,8 @@
               <button type="button" data-f="unpaid">Owes money</button>
               <button type="button" data-f="Cancelled">Cancelled</button>
             </div>
-            <span class="tiny faint" id="sales-count"></span>
+            <div style="display:flex; gap:8px; align-items:center"><span class="tiny faint" id="sales-count"></span>
+              <button class="btn sm" type="button" id="so-new" data-need="sales:2" title="Sold and delivered straight away, no quotation">New sales order</button></div>
           </div>
           <div class="tbl-tools">
             <input type="search" data-sf="q" placeholder="Search reference, client, site, item…" autocomplete="off">

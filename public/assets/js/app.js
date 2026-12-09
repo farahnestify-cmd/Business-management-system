@@ -602,6 +602,7 @@ function wireSegmented(id, onPick){
   });
 }
 wireSegmented("sales-filter", function(v){ state.filters.sales=v; renderSales(); });
+$("so-new").addEventListener("click", function(){ openSalesOrder(null); });
 wireSegmented("contacts-filter", function(v){ state.filters.contacts=v; renderContacts(); });
 wireSegmented("projects-filter", function(v){ state.filters.projects=v; renderProjects(); });
 wireSegmented("ledger-filter", function(v){ state.filters.ledger=v; renderLedger(); });
@@ -1025,6 +1026,7 @@ function salesRows(){
     return rows.filter(function(t){ return isLive(t) && ((me && (t.soldBy||"").trim().toLowerCase()===me) || (state.user && t.createdBy===state.user.id)); });
   }
   if(f==="fromsales") return rows.filter(function(t){ return isLive(t) && t.fromSales; });
+  if(f==="orders") return rows.filter(function(t){ return t.kind==="order"; });
   if(f==="open") return rows.filter(function(t){ return isLive(t) && t.status!=="Delivered"; });
   if(f==="unpaid") return rows.filter(function(t){ return isLive(t) && txBalance(t)>0.004; });
   if(f==="all") return rows;
@@ -1194,9 +1196,10 @@ function openTxIn(id){
         var label = a==="Cancelled" ? "Cancel deal" : (a!=="Delivered" ? "Move to "+a : (plan.later.length ? "Deliver what is in stock" : "Deliver"));
         var blocked = a==="Delivered" && !plan.now.length;
         return '<button class="btn sm '+(a==="Cancelled"?"danger":"primary")+'" data-adv="'+a+'" type="button"'+(blocked?' data-blocked="1"':'')+'>'+label+'</button>'; }).join("")+
-      '<button class="btn sm" type="button" data-doc="Quotation">Quotation'+(t.originalLines ? ' (original)' : '')+'</button>'+
+      /* A sales order never had a quotation or an agreement: its papers start at the invoice. */
+      (t.kind==="order" ? '' : '<button class="btn sm" type="button" data-doc="Quotation">Quotation'+(t.originalLines ? ' (original)' : '')+'</button>'+
       (t.originalLines ? '<button class="btn sm" type="button" data-doc="Updated Quotation">Updated quotation</button>' : '')+
-      (t.agreementDate||isBilled(t) ? '<button class="btn sm" type="button" data-doc="Agreement">Agreement</button>' : '')+
+      (t.agreementDate||isBilled(t) ? '<button class="btn sm" type="button" data-doc="Agreement">Agreement</button>' : ''))+
       (isBilled(t) ? '<button class="btn sm" type="button" data-doc="Invoice">Invoice</button>' : '')+
       (deliveredSome(t) || deliveryLog(t).length ? '<button class="btn sm" type="button" data-doc="Delivery Note">Delivery note</button>' : '')+
       (txPaid(t)>0 ? '<button class="btn sm" type="button" data-doc="Receipt">Receipt</button>' : '')+
@@ -1217,7 +1220,7 @@ function openTxIn(id){
       return x.id===t.id ? '<b>'+esc(x.refNo)+'</b>' : '<a href="#" data-ver="'+x.id+'">'+esc(x.refNo)+'</a>'+(x.status==="Cancelled" ? ' (cancelled)' : '');
     }).join(" · ")+(isSuperseded(t) ? ' — a newer version exists' : '')+'</p>' : '');
 
-  openDrawer(t.refNo + " · " + (t.clientName||""), html);
+  openDrawer((t.kind==="order" ? "Sales order " : "")+t.refNo + " · " + (t.clientName||""), html);
   wireOfferProject(t);
   if(!can("sales",2)){
     var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
@@ -1328,7 +1331,8 @@ function linesFrom(t){
 /* mode: "new", "edit" (fix the quotation itself) or "revise" (save a new version for the client). */
 function openComposer(tx, mode){
   var src = tx && tx.id ? tx : null;
-  mode = src ? (mode || "edit") : "new";
+  /* "order": a sales order, sold and delivered straight away with no quotation. */
+  mode = src ? (mode || "edit") : (mode==="order" ? "order" : "new");
   if(mode==="revise") src = versionsOf(src).slice(-1)[0] || src;
   var nextVersion = mode==="revise" ? Math.max.apply(null, versionsOf(src).map(function(x){ return num(x.version)||1; }))+1 : 0;
   state.offer={mode:mode, editId: mode==="edit" ? src.id : null, ref: src ? src.refNo : "", setId: src ? (src.setId||"") : "",
@@ -1339,8 +1343,12 @@ function openComposer(tx, mode){
     lines: src ? linesFrom(src) : [blankLine()]};
   fillCurrencySelect();
   $("of-title").textContent = mode==="edit" ? "Edit quotation "+src.refNo
-    : (mode==="revise" ? "Revise "+src.refNo+" for the client — saves as "+state.offer.reviseOf.root+"-V"+nextVersion : "New price offer");
-  $("of-save").textContent = mode==="edit" ? "Save changes" : (mode==="revise" ? "Save as V"+nextVersion : "Save quotation");
+    : (mode==="revise" ? "Revise "+src.refNo+" for the client — saves as "+state.offer.reviseOf.root+"-V"+nextVersion
+    : (mode==="order" ? "New sales order — delivered straight away" : "New price offer"));
+  $("of-save").textContent = mode==="edit" ? "Save changes" : (mode==="revise" ? "Save as V"+nextVersion : (mode==="order" ? "Save and deliver" : "Save quotation"));
+  /* A sales order has no payment schedule and no quotation heading. */
+  $("of-milestones").closest(".panel").hidden = mode==="order";
+  $("of-table-title").closest(".field").hidden = mode==="order";
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = !!src;
   $("of-date").value = mode==="edit" ? txDocDate(src) : todayISO();
   $("of-paid").value=0;
@@ -1390,7 +1398,7 @@ function offerHasContent(){
   return !!(val("of-client") || val("of-site") || val("of-notes") || valNum("of-paid")>0);
 }
 function saveDraft(){
-  if($("composer").hidden || !state.offer || state.offer.mode==="edit") return;
+  if($("composer").hidden || !state.offer || state.offer.mode==="edit" || state.offer.mode==="order") return;
   try{
     if(!offerHasContent()){ window.localStorage.removeItem(draftKey()); return; }
     window.localStorage.setItem(draftKey(), JSON.stringify({savedAt:new Date().toISOString(),
@@ -1855,7 +1863,11 @@ function renderComposerIn(){
         /* A base is offered with a cover type only (Q, S…); the colours come after the client agrees. */
         (ln.kind==="combo" ? '<select data-f="ctype"><option value="">Cover type…</option>'+types.map(function(ct){
             return '<option value="'+esc(ct.code)+'"'+(ct.code===(ln.coverType || (coverById(ln.coverId)||{}).line)?" selected":"")+'>'+esc(ct.code)+(ct.name && ct.name!==ct.code ? ' — '+esc(ct.name) : '')+'</option>'; }).join("")+'</select>'+
-          '<div class="tiny faint" style="margin-top:4px">'+(coverById(ln.coverId) ? 'colour: '+esc(coverById(ln.coverId).name) : 'not shown to the client · colours after approval')+'</div>' : '')+
+          (state.offer.mode==="order"
+            /* Sold and delivered now, so the colour is chosen here. */
+            ? '<select data-f="colour" style="margin-top:6px"><option value="">Colour…</option>'+state.covers.filter(function(cv){ return cv.line===ln.coverType; }).map(function(cv){
+                return '<option value="'+cv.id+'"'+(cv.id===String(ln.coverId)?" selected":"")+'>'+esc(cv.name)+' · '+num(cv.stockOnHand)+' in stock</option>'; }).join("")+'</select>'
+            : '<div class="tiny faint" style="margin-top:4px">'+(coverById(ln.coverId) ? 'colour: '+esc(coverById(ln.coverId).name) : 'not shown to the client · colours after approval')+'</div>') : '')+
       '</div>'+
       '<div><div class="lbl">'+(ln.kind==="service" ? "Units" : "Qty")+'</div><input data-f="qty" type="number" min="0" step="1" value="'+num(ln.qty)+'">'+
         (num(ln.qty)===0 && lineReady(ln) ? '<div class="tiny faint" style="margin-top:4px">optional</div>' : '')+
@@ -1897,6 +1909,7 @@ function renderComposerIn(){
           }
           else { L.kind="product"; L.productId=""; L.baseId=""; L.coverId=""; }
         } else if(f==="ctype"){ L.coverType=inp.value; L.coverId=""; L.touched=false; }
+        else if(f==="colour"){ L.coverId=inp.value; }
         else if(f==="price"){ L.touched=true; L.unitPrice=num(inp.value); }
         else if(f==="qty"){ L.qty=num(inp.value); }
         renderComposer();
@@ -2032,7 +2045,11 @@ $("of-save").addEventListener("click", function(){
   /* Rows at 0 stay on purpose: they print as options the client could add. */
   var done=state.offer.lines.filter(lineReady);
   if(!done.some(function(l){ return num(l.qty)>0; })){ toast("Give at least one row a quantity", true); return; }
-  var editId=state.offer.editId, rev=state.offer.reviseOf;
+  var editId=state.offer.editId, rev=state.offer.reviseOf, isOrder=state.offer.mode==="order";
+  if(isOrder){
+    var noColour=done.filter(function(l){ return l.kind==="combo" && num(l.qty)>0 && !l.coverId; })[0];
+    if(noColour){ toast("Choose the cover colour for "+((baseById(noColour.baseId)||{}).name||"each base")+" — a sales order is delivered straight away", true); return; }
+  }
   var paid=(editId || rev) ? 0 : valNum("of-paid");
   var total=offerTotal();
   if(paid>total+0.004){ toast("Paid now is more than the offer total of "+money(total,2,ctx.currency), true); return; }
@@ -2040,6 +2057,7 @@ $("of-save").addEventListener("click", function(){
     clientId:ctx.client.id, region:ctx.region, dealType:ctx.type, serviceType:ctx.service,
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
     site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"),
+    salesOrder:isOrder,
     paid:paid, method:val("of-method"), setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
     milestones:(state.offer.milestones||[]).filter(function(m){ return num(m.amount)>0; })
@@ -2056,7 +2074,9 @@ $("of-save").addEventListener("click", function(){
   api(editId ? "PUT" : "POST", "transactions"+(editId ? "/"+editId : (rev ? "/"+rev.id+"/revise" : "")), data).then(function(res){
     clearDraft();
     return reload().then(function(){
-      toast(editId ? "Updated "+res.refNo : (rev ? "Saved as "+res.refNo+" — the earlier version stays until one is confirmed" : "Saved as "+res.refNo));
+      toast(editId ? "Updated "+res.refNo : (rev ? "Saved as "+res.refNo+" — the earlier version stays until one is confirmed"
+        : (isOrder ? (res.complete ? res.refNo+" saved and delivered" : res.refNo+" saved — "+(res.delivered && res.delivered.length ? "delivered what is in stock; " : "")+"the rest waits on To deliver")
+        : "Saved as "+res.refNo)));
       closeComposer(); setView("sales");
     });
   }).catch(function(e){ toast(e.message || "Could not save", true); })
@@ -3446,6 +3466,22 @@ function renderContacts(){
     r.addEventListener("click", function(){ openContact(r.dataset.c); });
   });
 }
+function dealTable(title, rows, none){
+  return '<div class="section"><p class="eyebrow">'+esc(title)+' <span class="faint">· '+rows.length+'</span></p><div class="panel"><div class="table-wrap"><table>'+
+    '<thead><tr><th>Reference</th><th>Stage</th><th>Date</th><th class="num">Total</th><th class="num">Balance</th></tr></thead><tbody>'+
+    (rows.length ? rows.map(function(t){
+      return '<tr class="clickable" data-t="'+t.id+'"><td class="mono">'+esc(t.refNo)+'</td><td>'+dealStage(t)+'</td>'+
+        '<td class="tiny muted">'+fmtDate(txRecognisedDate(t))+'</td><td class="num">'+inCur(t,txTotal(t))+'</td>'+
+        '<td class="num">'+(txBalance(t)>0.004?inCur(t,txBalance(t)):'<span class="faint">—</span>')+'</td></tr>';
+    }).join("") : emptyRow(5, none))+
+  '</tbody></table></div></div></div>';
+}
+/* A sales order: the client, the items, and out of the door the same day. */
+function openSalesOrder(client){
+  openComposer(null, "order");
+  if(client){ $("of-client").value=client.id; if(client.region) $("of-region").value=client.region; applyClientDiscount(); }
+  renderComposer();
+}
 function openContact(id){
   var c=clientById(id); if(!c) return;
   var st=clientStats(c), rows=sortBy(txForClient(id), function(t){ return txRecognisedDate(t)||""; }, true);
@@ -3464,19 +3500,16 @@ function openContact(id){
       '<div class="kv"><span class="k">Last activity</span><span class="v">'+(st.last?fmtDate(txRecognisedDate(st.last)):"—")+'</span></div>'+
     '</div>'+
     (c.notes?'<p class="tiny muted">'+esc(c.notes)+'</p>':'')+
-    '<div class="section"><p class="eyebrow">Statement</p><div class="panel"><div class="table-wrap"><table>'+
-      '<thead><tr><th>Reference</th><th>Stage</th><th>Date</th><th class="num">Total</th><th class="num">Balance</th></tr></thead><tbody>'+
-      (rows.length ? rows.map(function(t){
-        return '<tr class="clickable" data-t="'+t.id+'"><td class="mono">'+esc(t.refNo)+'</td><td>'+dealStage(t)+'</td>'+
-          '<td class="tiny muted">'+fmtDate(txRecognisedDate(t))+'</td><td class="num">'+inCur(t,txTotal(t))+'</td>'+
-          '<td class="num">'+(txBalance(t)>0.004?inCur(t,txBalance(t)):'<span class="faint">—</span>')+'</td></tr>';
-      }).join("") : emptyRow(5,"No deals with this contact yet."))+
-    '</tbody></table></div></div></div>'+
-    '<div style="display:flex; gap:8px"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
-      '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button></div>';
+    /* Price offers and sales orders, each in its own list. */
+    dealTable("Price offers", rows.filter(function(t){ return t.kind!=="order"; }), "No price offers for this contact yet.")+
+    dealTable("Sales orders", rows.filter(function(t){ return t.kind==="order"; }), "No sales orders for this contact yet.")+
+    '<div style="display:flex; gap:8px; flex-wrap:wrap"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
+      '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button>'+
+      '<button class="btn sm" type="button" id="c-order">New sales order</button></div>';
   openDrawer(c.name, html);
   if(!can("contacts",2)) dropEls("drawer-body", "#c-edit");
-  if(!can("sales",2)) dropEls("drawer-body", "#c-offer");
+  if(!can("sales",2)) dropEls("drawer-body", "#c-offer, #c-order");
+  if($("c-order")) $("c-order").addEventListener("click", function(){ closeDrawer(); setView("sales"); openSalesOrder(c); });
   $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
     r.addEventListener("click", function(){ if(!can("sales")) return; closeDrawer(); setView("sales"); openTx(r.dataset.t); });
   });
