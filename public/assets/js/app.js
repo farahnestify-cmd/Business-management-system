@@ -318,13 +318,15 @@ function allStockRows(){
    7. CONTACT ROLL-UPS
    ============================================================ */
 function txForClient(id){ return state.transactions.filter(function(t){ return t.clientId===id && isLive(t); }); }
+/* Owed money starts once the client agrees: a quotation is not owed yet. */
+function isAgreed(t){ return isLive(t) && (t.status==="Agreement" || isBilled(t)); }
 function clientStats(c){
-  var rows=txForClient(c.id);
+  var rows=txForClient(c.id), agreed=rows.filter(isAgreed);
   return {
     deals: rows.length,
-    billed: sum(rows, baseOf(txTotal)),
-    paid: sum(rows, baseOf(txPaid)),
-    outstanding: sum(rows, function(t){ return Math.max(0, toBase(t, txBalance(t))); }),
+    billed: sum(agreed, baseOf(txTotal)),
+    paid: sum(agreed, baseOf(txPaid)),
+    outstanding: sum(agreed, function(t){ return Math.max(0, toBase(t, txBalance(t))); }),
     last: rows.length ? sortBy(rows, function(t){ return txRecognisedDate(t)||""; }, true)[0] : null
   };
 }
@@ -386,7 +388,7 @@ function plForMonth(key){
            net:sales-cogs-exp-pay, collected:collectedInMonth(key), deals:billed.length };
 }
 function outstandingTotal(){
-  return sum(state.transactions.filter(isLive), function(t){ return Math.max(0, toBase(t, txBalance(t))); });
+  return sum(state.transactions.filter(isAgreed), function(t){ return Math.max(0, toBase(t, txBalance(t))); });
 }
 
 /* ============================================================
@@ -3472,16 +3474,18 @@ function dealTable(title, rows, none){
     (rows.length ? rows.map(function(t){
       return '<tr class="clickable" data-t="'+t.id+'"><td class="mono">'+esc(t.refNo)+'</td><td>'+dealStage(t)+'</td>'+
         '<td class="tiny muted">'+fmtDate(txRecognisedDate(t))+'</td><td class="num">'+inCur(t,txTotal(t))+'</td>'+
-        '<td class="num">'+(txBalance(t)>0.004?inCur(t,txBalance(t)):'<span class="faint">—</span>')+'</td></tr>';
+        '<td class="num">'+(!isAgreed(t) ? '<span class="tiny faint" title="Not agreed yet, so nothing is owed">not agreed</span>'
+          : (txBalance(t)>0.004?inCur(t,txBalance(t)):'<span class="faint">—</span>'))+'</td></tr>';
     }).join("") : emptyRow(5, none))+
     '</tbody>'+
     /* The list's own total and what is still owed on it, in dollars (as the figures above). */
-    (rows.length ? '<tfoot><tr class="strong"><td colspan="3">Total · '+esc(title.toLowerCase())+'</td>'+
+    (rows.length ? '<tfoot><tr class="strong"><td colspan="3">Total agreed · '+esc(title.toLowerCase())+'</td>'+
       '<td class="num">'+money(dealsBilled(rows))+'</td><td class="num">'+money(dealsOwed(rows))+'</td></tr></tfoot>' : '')+
   '</table></div></div></div>';
 }
-function dealsBilled(rows){ return sum(rows, baseOf(txTotal)); }
-function dealsOwed(rows){ return sum(rows, function(t){ return Math.max(0, toBase(t, txBalance(t))); }); }
+/* Only what the client agreed to (Agreement, invoiced, delivered) counts toward these totals. */
+function dealsBilled(rows){ return sum(rows.filter(isAgreed), baseOf(txTotal)); }
+function dealsOwed(rows){ return sum(rows.filter(isAgreed), function(t){ return Math.max(0, toBase(t, txBalance(t))); }); }
 /* A sales order: the client, the items, and out of the door the same day. */
 function openSalesOrder(client){
   openComposer(null, "order");
@@ -3494,7 +3498,7 @@ function openContact(id){
   var offers=rows.filter(function(t){ return t.kind!=="order"; }), orders=rows.filter(function(t){ return t.kind==="order"; });
   var html=
     '<div class="figures three" style="border-radius:var(--radius)">'+
-      figure("Billed", money0(st.billed))+figure("Paid", money0(st.paid))+figure("Outstanding", money0(st.outstanding))+
+      figure("Agreed", money0(st.billed))+figure("Paid", money0(st.paid))+figure("Outstanding", money0(st.outstanding))+
     '</div>'+
     '<div class="grid g3">'+
       '<div class="kv"><span class="k">Type</span><span class="v">'+esc(c.type||"")+'</span></div>'+

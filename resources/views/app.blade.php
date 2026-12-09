@@ -318,7 +318,7 @@
             <button class="btn quiet sm" type="button" id="cf-clear" hidden>Clear filters</button>
           </div>
           <div class="panel"><div class="table-wrap"><table>
-            <thead><tr><th>Name</th><th>Type</th><th>Region</th><th class="num">Discount</th><th class="num">Deals</th><th class="num">Billed</th><th class="num">Outstanding</th><th>Last activity</th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th><th>Region</th><th class="num">Discount</th><th class="num">Deals</th><th class="num">Agreed</th><th class="num">Outstanding</th><th>Last activity</th></tr></thead>
             <tbody id="contacts-body"></tbody>
           </table></div></div>
         </div>
