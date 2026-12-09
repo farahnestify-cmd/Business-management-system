@@ -3474,8 +3474,14 @@ function dealTable(title, rows, none){
         '<td class="tiny muted">'+fmtDate(txRecognisedDate(t))+'</td><td class="num">'+inCur(t,txTotal(t))+'</td>'+
         '<td class="num">'+(txBalance(t)>0.004?inCur(t,txBalance(t)):'<span class="faint">—</span>')+'</td></tr>';
     }).join("") : emptyRow(5, none))+
-  '</tbody></table></div></div></div>';
+    '</tbody>'+
+    /* The list's own total and what is still owed on it, in dollars (as the figures above). */
+    (rows.length ? '<tfoot><tr class="strong"><td colspan="3">Total · '+esc(title.toLowerCase())+'</td>'+
+      '<td class="num">'+money(dealsBilled(rows))+'</td><td class="num">'+money(dealsOwed(rows))+'</td></tr></tfoot>' : '')+
+  '</table></div></div></div>';
 }
+function dealsBilled(rows){ return sum(rows, baseOf(txTotal)); }
+function dealsOwed(rows){ return sum(rows, function(t){ return Math.max(0, toBase(t, txBalance(t))); }); }
 /* A sales order: the client, the items, and out of the door the same day. */
 function openSalesOrder(client){
   openComposer(null, "order");
@@ -3485,6 +3491,7 @@ function openSalesOrder(client){
 function openContact(id){
   var c=clientById(id); if(!c) return;
   var st=clientStats(c), rows=sortBy(txForClient(id), function(t){ return txRecognisedDate(t)||""; }, true);
+  var offers=rows.filter(function(t){ return t.kind!=="order"; }), orders=rows.filter(function(t){ return t.kind==="order"; });
   var html=
     '<div class="figures three" style="border-radius:var(--radius)">'+
       figure("Billed", money0(st.billed))+figure("Paid", money0(st.paid))+figure("Outstanding", money0(st.outstanding))+
@@ -3501,8 +3508,14 @@ function openContact(id){
     '</div>'+
     (c.notes?'<p class="tiny muted">'+esc(c.notes)+'</p>':'')+
     /* Price offers and sales orders, each in its own list. */
-    dealTable("Price offers", rows.filter(function(t){ return t.kind!=="order"; }), "No price offers for this contact yet.")+
-    dealTable("Sales orders", rows.filter(function(t){ return t.kind==="order"; }), "No sales orders for this contact yet.")+
+    dealTable("Price offers", offers, "No price offers for this contact yet.")+
+    dealTable("Sales orders", orders, "No sales orders for this contact yet.")+
+    /* What the contact still owes, from each list and altogether. */
+    '<div class="totals" style="margin-left:auto; width:min(100%, 380px)">'+
+      '<div class="r"><span class="l">Still owed on price offers</span><span class="mono">'+money(dealsOwed(offers))+'</span></div>'+
+      '<div class="r"><span class="l">Still owed on sales orders</span><span class="mono">'+money(dealsOwed(orders))+'</span></div>'+
+      '<div class="r grand"><span class="l">Still owed altogether</span><span class="v" style="margin-left:16px">'+money(dealsOwed(offers)+dealsOwed(orders))+'</span></div>'+
+    '</div>'+
     '<div style="display:flex; gap:8px; flex-wrap:wrap"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
       '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button>'+
       '<button class="btn sm" type="button" id="c-order">New sales order</button></div>';
