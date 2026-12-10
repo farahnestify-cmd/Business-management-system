@@ -13,7 +13,7 @@ var DEFAULTS = {
 };
 
 var state = {
-  view:"sales", tab:{inventory:"stock", money:"pl"},
+  view:"today", tab:{inventory:"stock", money:"pl"},
   filters:{sales:"open", contacts:"all", ledger:"all", projects:"all"},
   clients:[], products:[], bases:[], covers:[], transactions:[], expenses:[], deliveries:[], trash:[], services:[], sets:[], tiers:[], currencies:[], coverTypes:[],
   employees:[], payroll:[], suppliers:[], orders:[], users:[], user:null,
@@ -543,7 +543,7 @@ function applyRole(){
 function viewAllowed(name){ return !!VIEWS[name] && allowed(VIEWS[name].need); }
 /* Where the system opens: the first page this account may see. */
 function homeView(){
-  var order=["sales","projects","inventory","contacts","money","reports","team"];
+  var order=["today","sales","projects","inventory","contacts","money","reports","team"];
   for(var i=0;i<order.length;i++){ if(!state.user || viewAllowed(order[i])) return order[i]; }
   return "settings";
 }
@@ -553,6 +553,7 @@ function homeView(){
    ============================================================ */
 /* need: who may open the page; action.need: who may use its main button. */
 var VIEWS = {
+  today:{title:"Today", action:{label:"New offer", need:"sales:2", fn:openComposer}},
   sales:{title:"Sales", need:"sales", action:{label:"New offer", need:"sales:2", fn:openComposer}},
   inventory:{title:"Inventory", need:"inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
   projects:{title:"Projects", need:"projects", action:{label:"Add project", need:"projects:2", fn:function(){ editProject(null); }}},
@@ -567,7 +568,7 @@ function setView(name){
   state.view = name;
   document.querySelectorAll(".view").forEach(function(v){ v.hidden = (v.id !== "view-"+name); });
   document.querySelectorAll(".nav-btn").forEach(function(b){ b.setAttribute("aria-current", String(b.dataset.view===name)); });
-  var cfg = VIEWS[name] || VIEWS.sales;
+  var cfg = VIEWS[name] || VIEWS.today;
   $("view-title").textContent = cfg.title;
   syncPrimary();
   if(name==="settings") $("view-title").textContent = can("settings",2) ? "Company settings" : "My account";
@@ -577,7 +578,7 @@ function setView(name){
 }
 /* The page's main button, shown only to accounts that may use it. */
 function syncPrimary(){
-  var cfg = VIEWS[state.view] || VIEWS.sales, pa = $("primary-action");
+  var cfg = VIEWS[state.view] || VIEWS.today, pa = $("primary-action");
   if(cfg.action && (!state.user || allowed(cfg.action.need))){ pa.hidden=false; pa.textContent=cfg.action.label; pa.onclick=cfg.action.fn; } else { pa.hidden=true; }
   if(state.view==="inventory") syncInventoryAction();
 }
@@ -856,6 +857,7 @@ function emptyRow(cols, msg){ return '<tr class="empty"><td colspan="'+cols+'">'
 function render(){
   applyBrand();
   renderNavCounts();
+  if(state.view==="today") renderHome();
   if(state.view==="sales") renderSales();
   if(state.view==="inventory") renderInventory();
   if(state.view==="contacts") renderContacts();
@@ -965,6 +967,48 @@ function buildQueue(){
   }
   var order={bad:0, warn:1, info:2};
   return items.sort(function(a,b){ return order[a.sev]-order[b.sev]; });
+}
+
+/* ---------- Today: the nestify mark, and a tile for every page this account may open ---------- */
+var HOME_TILES=[
+  {view:"sales", title:"Sales", sub:"Offers, deals and sales orders"},
+  {view:"projects", title:"Projects", sub:"The homes and buildings you fit"},
+  {view:"inventory", title:"Inventory", sub:"Stock, purchase orders and suppliers"},
+  {view:"contacts", title:"Contacts", sub:"Clients, dealers and partners"},
+  {view:"money", title:"Money", sub:"Expenses, payments and profit"},
+  {view:"reports", title:"Reports", sub:"The month at a glance"},
+  {view:"team", title:"Team", sub:"People and salaries"},
+  {view:"settings", title:"Settings", sub:"Company, accounts and backups"}
+];
+/* One line of what is going on in each page, when there is something to say. */
+function homeHint(view){
+  var q=buildQueue();
+  if(view==="sales"){ var open=state.transactions.filter(function(t){ return isLive(t) && t.status!=="Delivered" && !isSuperseded(t); }).length; return open ? open+" open" : ""; }
+  if(view==="projects"){ var going=(state.projects||[]).filter(function(p){ var s=projectStageName(p); return s && s!=="Handover" && s!=="Cancelled"; }).length; return going ? going+" in progress" : ""; }
+  if(view==="inventory"){ var low=q.filter(function(i){ return i.area==="inventory" && i.sev!=="info"; }).length; return low ? low+" to look at" : ""; }
+  if(view==="contacts"){ var owing=state.clients.filter(function(c){ return clientStats(c).outstanding>0.004; }).length; return owing ? owing+" owe you" : ""; }
+  if(view==="money"){ return "Collected in "+monthShort(thisMonth())+": "+money0(plForMonth(thisMonth()).collected); }
+  if(view==="team"){ var n=(state.employees||[]).filter(function(e){ return e.active!==false; }).length; return n ? n+(n===1 ? " person" : " people") : ""; }
+  return "";
+}
+function renderHome(){
+  var h=new Date().getHours(), first=state.user ? String(state.user.name||"").split(" ")[0] : "";
+  $("home-greet").textContent=(h<12 ? "Good morning" : (h<18 ? "Good afternoon" : "Good evening"))+(first ? ", "+first : "")+" · "+fmtDate(todayISO());
+  $("home-grid").innerHTML=HOME_TILES.filter(function(t){ return viewAllowed(t.view); }).map(function(t){
+    var nav=document.querySelector('.nav-btn[data-view="'+t.view+'"] svg') || document.querySelector('#settings-link svg');
+    var icon=nav ? nav.outerHTML : '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg>';
+    var hint=homeHint(t.view);
+    var title = t.view==="settings" && !can("settings",2) ? "My account" : t.title;
+    return '<button type="button" class="home-tile" data-go="'+t.view+'">'+
+      '<span class="home-icon">'+icon+'</span>'+
+      '<span class="home-title">'+esc(title)+'</span>'+
+      '<span class="home-sub">'+esc(t.view==="settings" && !can("settings",2) ? "Your password" : t.sub)+'</span>'+
+      (hint ? '<span class="home-hint">'+esc(hint)+'</span>' : '')+
+    '</button>';
+  }).join("");
+  $("home-grid").querySelectorAll("[data-go]").forEach(function(b){
+    b.addEventListener("click", function(){ setView(b.dataset.go); });
+  });
 }
 
 /* "Needs your attention": the button beside the bell, and the list it opens. */
@@ -4519,6 +4563,6 @@ editEmployee = viewOnlyUnless("team", editEmployee);
 setSync(false, "Connecting");
 wireAddButtons();
 applyBrand();
-setView("sales");
+setView("today");
 startDb();
 })();

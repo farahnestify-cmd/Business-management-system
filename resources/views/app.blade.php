@@ -20,7 +20,10 @@
       <span id="brand-sub">Operations</span>
     </div>
     <nav id="nav">
-      <button class="nav-btn" data-view="sales" data-need="sales" aria-current="true">
+      <button class="nav-btn" data-view="today" aria-current="true">
+        <svg viewBox="0 0 20 20"><path d="M3 11l3.5 0 2-5 3 10 2-5H17"/></svg><span class="label">Today</span><span class="nav-count" id="nav-count-today"></span>
+      </button>
+      <button class="nav-btn" data-view="sales" data-need="sales">
         <svg viewBox="0 0 20 20"><path d="M5 2.5h7l3.5 3.5v11H5z"/><path d="M11.5 2.5v4h4"/><path d="M8 10.5h5M8 13.5h3.5"/></svg><span class="label">Sales</span><span class="nav-count" id="nav-count-sales"></span>
       </button>
       <button class="nav-btn" data-view="projects" data-need="projects">
@@ -78,6 +81,15 @@
 
     <main>
       <!-- ============ TODAY ============ -->
+
+      <!-- ============ TODAY: the way into every page ============ -->
+      <section class="view" id="view-today">
+        <div class="home-hero">
+          <div class="home-mark" role="img" aria-label="nestify"></div>
+          <p class="home-greet" id="home-greet"></p>
+        </div>
+        <div class="home-grid" id="home-grid"></div>
+      </section>
 
       <!-- ============ SALES ============ -->
       <section class="view" id="view-sales" hidden>
