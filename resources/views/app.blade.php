@@ -20,10 +20,7 @@
       <span id="brand-sub">Operations</span>
     </div>
     <nav id="nav">
-      <button class="nav-btn" data-view="today" aria-current="true">
-        <svg viewBox="0 0 20 20"><path d="M3 11l3.5 0 2-5 3 10 2-5H17"/></svg><span class="label">Today</span><span class="nav-count" id="nav-count-today"></span>
-      </button>
-      <button class="nav-btn" data-view="sales" data-need="sales">
+      <button class="nav-btn" data-view="sales" data-need="sales" aria-current="true">
         <svg viewBox="0 0 20 20"><path d="M5 2.5h7l3.5 3.5v11H5z"/><path d="M11.5 2.5v4h4"/><path d="M8 10.5h5M8 13.5h3.5"/></svg><span class="label">Sales</span><span class="nav-count" id="nav-count-sales"></span>
       </button>
       <button class="nav-btn" data-view="projects" data-need="projects">
@@ -68,6 +65,10 @@
       <button class="btn quiet hist" id="hist-redo" type="button" aria-label="Redo" title="Nothing to redo" disabled>
         <svg viewBox="0 0 20 20"><path d="M12.5 5l4 4-4 4"/><path d="M16 9H8a4.5 4.5 0 000 9h2"/></svg>
       </button>
+      <button class="btn quiet attn" id="attn" type="button" aria-label="Needs your attention" title="Needs your attention">
+        <svg viewBox="0 0 20 20"><path d="M10 2.5l8 14H2z"/><path d="M10 8v4M10 14.2v.3"/></svg>
+        <span class="bell-count" id="attn-count" hidden></span>
+      </button>
       <button class="btn quiet bell" id="bell" type="button" aria-label="Notifications" title="Notifications">
         <svg viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0110 0v5l1.5 1.5h-13z"/><path d="M8.3 17.5a1.8 1.8 0 003.4 0"/></svg>
         <span class="bell-count" id="bell-count" hidden></span>
@@ -77,15 +78,6 @@
 
     <main>
       <!-- ============ TODAY ============ -->
-      <section class="view" id="view-today">
-        <div class="figures" id="today-figs"></div>
-        <div class="section">
-          <div class="section-head">
-            <div><h2>Needs your attention</h2><p class="sub">Ranked by what costs you money first: unpaid balances, then stock, then admin.</p></div>
-          </div>
-          <div class="panel"><div class="queue" id="queue"></div></div>
-        </div>
-      </section>
 
       <!-- ============ SALES ============ -->
       <section class="view" id="view-sales" hidden>

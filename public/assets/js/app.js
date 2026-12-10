@@ -13,7 +13,7 @@ var DEFAULTS = {
 };
 
 var state = {
-  view:"today", tab:{inventory:"stock", money:"pl"},
+  view:"sales", tab:{inventory:"stock", money:"pl"},
   filters:{sales:"open", contacts:"all", ledger:"all", projects:"all"},
   clients:[], products:[], bases:[], covers:[], transactions:[], expenses:[], deliveries:[], trash:[], services:[], sets:[], tiers:[], currencies:[], coverTypes:[],
   employees:[], payroll:[], suppliers:[], orders:[], users:[], user:null,
@@ -538,16 +538,21 @@ function applyRole(){
     ["stock","orders","suppliers","deliver","services","sets"].forEach(function(k){ $("inv-pane-"+k).hidden = k!=="stock"; });
     $("inv-tabs").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.t==="stock")); });
   }
-  if(state.view && !viewAllowed(state.view)) setView("today"); else syncPrimary();
+  if(state.view && !viewAllowed(state.view)) setView(homeView()); else syncPrimary();
 }
-function viewAllowed(name){ return allowed((VIEWS[name]||{}).need); }
+function viewAllowed(name){ return !!VIEWS[name] && allowed(VIEWS[name].need); }
+/* Where the system opens: the first page this account may see. */
+function homeView(){
+  var order=["sales","projects","inventory","contacts","money","reports","team"];
+  for(var i=0;i<order.length;i++){ if(!state.user || viewAllowed(order[i])) return order[i]; }
+  return "settings";
+}
 
 /* ============================================================
    10. NAVIGATION
    ============================================================ */
 /* need: who may open the page; action.need: who may use its main button. */
 var VIEWS = {
-  today:{title:"Today", action:{label:"New offer", need:"sales:2", fn:openComposer}},
   sales:{title:"Sales", need:"sales", action:{label:"New offer", need:"sales:2", fn:openComposer}},
   inventory:{title:"Inventory", need:"inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
   projects:{title:"Projects", need:"projects", action:{label:"Add project", need:"projects:2", fn:function(){ editProject(null); }}},
@@ -558,11 +563,11 @@ var VIEWS = {
   settings:{title:"Company settings", action:null}
 };
 function setView(name){
-  if(state.user && !viewAllowed(name)) name="today";
+  if(state.user && !viewAllowed(name)) name=homeView();
   state.view = name;
   document.querySelectorAll(".view").forEach(function(v){ v.hidden = (v.id !== "view-"+name); });
   document.querySelectorAll(".nav-btn").forEach(function(b){ b.setAttribute("aria-current", String(b.dataset.view===name)); });
-  var cfg = VIEWS[name] || VIEWS.today;
+  var cfg = VIEWS[name] || VIEWS.sales;
   $("view-title").textContent = cfg.title;
   syncPrimary();
   if(name==="settings") $("view-title").textContent = can("settings",2) ? "Company settings" : "My account";
@@ -572,7 +577,7 @@ function setView(name){
 }
 /* The page's main button, shown only to accounts that may use it. */
 function syncPrimary(){
-  var cfg = VIEWS[state.view] || VIEWS.today, pa = $("primary-action");
+  var cfg = VIEWS[state.view] || VIEWS.sales, pa = $("primary-action");
   if(cfg.action && (!state.user || allowed(cfg.action.need))){ pa.hidden=false; pa.textContent=cfg.action.label; pa.onclick=cfg.action.fn; } else { pa.hidden=true; }
   if(state.view==="inventory") syncInventoryAction();
 }
@@ -851,7 +856,6 @@ function emptyRow(cols, msg){ return '<tr class="empty"><td colspan="'+cols+'">'
 function render(){
   applyBrand();
   renderNavCounts();
-  if(state.view==="today") renderToday();
   if(state.view==="sales") renderSales();
   if(state.view==="inventory") renderInventory();
   if(state.view==="contacts") renderContacts();
@@ -859,14 +863,13 @@ function render(){
   if(state.view==="money") renderMoney();
   if(state.view==="team") renderTeam();
   if(state.view==="reports") renderReports();
-  renderBell();
+  renderBell(); renderAttention();
   if(state.view==="settings"){ renderSettings(); renderAccounts(); renderData(); }
   if(!$("composer").hidden) renderComposer();
 }
 function renderNavCounts(){
   var q = buildQueue();
   var by = function(pred){ return q.filter(pred).length || ""; };
-  $("nav-count-today").textContent = q.filter(function(i){ return i.sev==="bad"; }).length || "";
   $("nav-count-sales").textContent = by(function(i){ return i.area==="sales" && i.sev==="bad"; });
   $("nav-count-inventory").textContent = by(function(i){ return i.area==="inventory" && i.sev!=="info"; });
   $("nav-count-money").textContent = "";
@@ -964,29 +967,29 @@ function buildQueue(){
   return items.sort(function(a,b){ return order[a.sev]-order[b.sev]; });
 }
 
-function renderToday(){
-  var mk=thisMonth(), pl=plForMonth(mk);
-  var live=state.transactions.filter(isLive);
-  /* Whoever has the Money page reads these figures there; the sales side keeps them here. */
-  var figsHere = can("sales") && !can("money");
-  $("today-figs").hidden = !figsHere;
-  $("today-figs").innerHTML = !figsHere ? "" :
-    figure("Collected in "+monthShort(mk), money0(pl.collected)) +
-    figure("Outstanding from clients", money0(outstandingTotal())) +
-    figure("In the pipeline", money0(sum(live.filter(function(t){ return (t.status==="Quotation" || t.status==="Agreement") && !isSuperseded(t); }), baseOf(txTotal)))) +
-    figure("Invoiced in "+monthShort(mk), money0(pl.sales));
-
+/* "Needs your attention": the button beside the bell, and the list it opens. */
+function renderAttention(){
+  var q=buildQueue(), bad=q.filter(function(i){ return i.sev==="bad"; }).length;
+  var c=$("attn-count"); c.hidden=!q.length; c.textContent=q.length>99 ? "99+" : String(q.length);
+  c.style.background = bad ? "" : "#B7791F"; /* red when money is late, amber otherwise */
+  $("attn").title = q.length ? "Needs your attention · "+q.length : "Nothing needs your attention";
+}
+function openAttention(){
   var q=buildQueue();
-  $("queue").innerHTML = q.length ? q.slice(0,14).map(function(it,i){
-    return '<button class="q-item" type="button" data-q="'+i+'">'+
-      '<span class="q-sev '+it.sev+'"></span>'+
-      '<span class="q-main"><span class="t">'+esc(it.title)+'</span><span class="d">'+esc(it.detail)+'</span></span>'+
-      '<span class="q-val">'+esc(it.value||"")+'</span></button>';
-  }).join("") : '<div class="empty-block">Nothing needs you right now. Every invoice is paid, stock is above its reorder points and no orders are outstanding.</div>';
-  $("queue").querySelectorAll("[data-q]").forEach(function(b){
-    b.addEventListener("click", function(){ q[Number(b.dataset.q)].go(); });
+  var html='<p class="tiny muted" style="margin:0">Ranked by what costs you money first: unpaid balances, then stock, then admin.</p>'+
+    '<div class="panel"><div class="queue">'+(q.length ? q.map(function(it,i){
+      return '<button class="q-item" type="button" data-q="'+i+'">'+
+        '<span class="q-sev '+it.sev+'"></span>'+
+        '<span class="q-main"><span class="t">'+esc(it.title)+'</span><span class="d">'+esc(it.detail)+'</span></span>'+
+        '<span class="q-val">'+esc(it.value||"")+'</span></button>';
+    }).join("") : '<div class="empty-block">Nothing needs you right now. Every invoice is paid, stock is above its reorder points and no orders are outstanding.</div>')+
+    '</div></div>';
+  openDrawer("Needs your attention"+(q.length ? " · "+q.length : ""), html);
+  $("drawer-body").querySelectorAll("[data-q]").forEach(function(b){
+    b.addEventListener("click", function(){ closeDrawer(); q[Number(b.dataset.q)].go(); });
   });
 }
+$("attn").addEventListener("click", openAttention);
 
 /* ============================================================
    16. SALES
@@ -4516,6 +4519,6 @@ editEmployee = viewOnlyUnless("team", editEmployee);
 setSync(false, "Connecting");
 wireAddButtons();
 applyBrand();
-setView("today");
+setView("sales");
 startDb();
 })();
