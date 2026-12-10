@@ -986,39 +986,6 @@ function renderToday(){
   $("queue").querySelectorAll("[data-q]").forEach(function(b){
     b.addEventListener("click", function(){ q[Number(b.dataset.q)].go(); });
   });
-
-  /* The month's profit and loss is built from cost prices: the owner's view only. */
-  $("month-summary").closest(".panel").hidden = !(costsVisible() && can("money"));
-  $("month-summary").innerHTML =
-    '<div style="display:flex; flex-direction:column; gap:11px">' +
-    [["Sales invoiced", money(pl.sales)],
-     ["Cost of goods", money(-pl.cogs)],
-     ["Gross margin", money(pl.gross) + (pl.sales>0 ? '  <span class="faint tiny">'+pct(pl.gross/pl.sales,0)+'</span>' : "")],
-     ["Expenses", money(-pl.expenses)],
-     ["Salaries", money(-pl.payroll)]].map(function(r){
-      return '<div style="display:flex; justify-content:space-between; align-items:baseline; font-size:13px">'+
-        '<span class="muted">'+r[0]+'</span><span class="mono">'+r[1]+'</span></div>';
-    }).join("") +
-    '<div style="display:flex; justify-content:space-between; align-items:baseline; padding-top:11px; border-top:1px solid var(--line); font-weight:600">'+
-      '<span>Net result</span><span class="mono" style="font-size:16px">'+money(pl.net)+'</span></div>' +
-    '</div>';
-
-  var acts=[];
-  state.transactions.slice(0,10).forEach(function(t){
-    acts.push({date:txRecognisedDate(t)||txDocDate(t), html:'<td>'+dealStage(t)+'</td><td>'+esc(t.clientName||"")+
-      '<div class="tiny faint mono">'+esc(t.refNo)+'</div></td><td class="num">'+inCur(t,txTotal(t))+'</td>', go:function(){ setView("sales"); openTx(t.id); }});
-  });
-  state.expenses.slice(0,6).forEach(function(e){
-    acts.push({date:e.date, html:'<td><span class="pill neutral">Expense</span></td><td>'+esc(e.description||e.category||"")+
-      '<div class="tiny faint">'+esc(e.vendor||"")+'</div></td><td class="num">'+money(-num(e.amount))+'</td>', go:function(){ setView("money"); }});
-  });
-  acts = sortBy(acts, function(a){ return a.date||""; }, true).slice(0,7);
-  $("today-activity").innerHTML = acts.length ? acts.map(function(a,i){
-    return '<tr class="clickable" data-a="'+i+'">'+a.html+'</tr>';
-  }).join("") : emptyRow(3,"Nothing has happened yet.");
-  $("today-activity").querySelectorAll("[data-a]").forEach(function(r){
-    r.addEventListener("click", function(){ acts[Number(r.dataset.a)].go(); });
-  });
 }
 
 /* ============================================================

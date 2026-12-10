@@ -79,25 +79,11 @@
       <!-- ============ TODAY ============ -->
       <section class="view" id="view-today">
         <div class="figures" id="today-figs"></div>
-        <div class="split">
-          <div class="section">
-            <div class="section-head">
-              <div><h2>Needs your attention</h2><p class="sub">Ranked by what costs you money first: unpaid balances, then stock, then admin.</p></div>
-            </div>
-            <div class="panel"><div class="queue" id="queue"></div></div>
+        <div class="section">
+          <div class="section-head">
+            <div><h2>Needs your attention</h2><p class="sub">Ranked by what costs you money first: unpaid balances, then stock, then admin.</p></div>
           </div>
-          <div class="section">
-            <div class="section-head"><div><h2>This month</h2></div></div>
-            <div class="panel">
-              <div class="panel-pad" id="month-summary"></div>
-            </div>
-            <div class="panel">
-              <div class="panel-head"><h3>Latest activity</h3></div>
-              <div class="table-wrap"><table>
-                <tbody id="today-activity"></tbody>
-              </table></div>
-            </div>
-          </div>
+          <div class="panel"><div class="queue" id="queue"></div></div>
         </div>
       </section>
 
