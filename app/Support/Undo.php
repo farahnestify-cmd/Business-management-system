@@ -85,7 +85,7 @@ class Undo
         foreach (Delivery::with('line')->whereIn('id', $d['delivery_ids'])->get() as $delivery) {
             $li = $delivery->line;
             $parts = $li->kind === 'combo'
-                ? [Base::lockForUpdate()->find($li->base_id), Cover::lockForUpdate()->find($li->cover_id)]
+                ? [Base::lockForUpdate()->find($li->base_id), $li->base2_id ? Base::lockForUpdate()->find($li->base2_id) : null, Cover::lockForUpdate()->find($li->cover_id)]
                 : [Product::lockForUpdate()->find($li->product_id)];
             foreach (array_filter($parts) as $item) {
                 $item->increment('stock_on_hand', $delivery->qty);

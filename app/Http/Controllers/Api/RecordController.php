@@ -225,7 +225,7 @@ class RecordController extends Controller
             return response()->json(['message' => $n.' product'.($n > 1 ? 's are' : ' is').' in "'.$model->name.'". Move '.($n > 1 ? 'them' : 'it').' to another category first, or rename this one.'], 409);
         }
         $column = ['products' => 'product_id', 'bases' => 'base_id', 'covers' => 'cover_id'][$collection] ?? null;
-        if ($column && TransactionItem::where($column, $id)->exists()) {
+        if ($column && (TransactionItem::where($column, $id)->exists() || ($collection === 'bases' && TransactionItem::where('base2_id', $id)->exists()))) {
             return response()->json(['message' => 'This item appears on deals, so it cannot be deleted. Set its stock to zero instead.'], 409);
         }
 

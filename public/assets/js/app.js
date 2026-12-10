@@ -152,18 +152,20 @@ function lineStandard(line, ctx){
     /* The base plus its cover type's add-on for this client's price column (a cover belongs to the
        type named by its line). Only a cover whose line is no type falls back to its own add-on. */
     var add = ct ? num(ctx.clientType==="Dealer" ? ct.addOnDealer : ct.addOnEndUser) : (c ? num(c.priceAddOn) : 0);
-    return standardUnitPrice(b, ctx.clientType, ctx.region, ctx.service) + add;
+    /* Two bases under one cover: both bases' prices, the cover's add-on once. */
+    var b2=baseById(line.base2Id);
+    return standardUnitPrice(b, ctx.clientType, ctx.region, ctx.service) + (b2 ? standardUnitPrice(b2, ctx.clientType, ctx.region, ctx.service) : 0) + add;
   }
   return standardUnitPrice(productById(line.productId), ctx.clientType, ctx.region, ctx.service);
 }
 function lineCost(line){
   if(line.kind==="service") return 0; /* labour: no stock, no cost of goods */
   if(line.kind==="combo"){
-    var cv=coverById(line.coverId);
-    if(cv) return itemCost(baseById(line.baseId)) + itemCost(cv);
+    var cv=coverById(line.coverId), bases=itemCost(baseById(line.baseId)) + itemCost(baseById(line.base2Id));
+    if(cv) return bases + itemCost(cv);
     /* Colour not chosen yet: the average cost of that type's covers. */
     var same=state.covers.filter(function(x){ return x.line===line.coverType; });
-    return itemCost(baseById(line.baseId)) + (same.length ? sum(same, itemCost)/same.length : 0);
+    return bases + (same.length ? sum(same, itemCost)/same.length : 0);
   }
   return itemCost(productById(line.productId));
 }
@@ -171,12 +173,14 @@ function lineName(line){
   if(line.kind==="service") return line.name || "Service";
   if(line.kind==="combo"){
     /* The client sees the base's name; type and colour are for the team. */
-    var b=baseById(line.baseId);
-    return b ? b.name : "";
+    var b=baseById(line.baseId), b2=baseById(line.base2Id);
+    return b ? (b2 ? pairName(b.name, b2.name) : b.name) : "";
   }
   var p=productById(line.productId);
   return p ? p.name : "";
 }
+/* "1 gang lighting +" and "3 gang curtain +" read "1 gang lighting + 3 gang curtain" (as the server names it). */
+function pairName(a, b){ var t=function(n){ return String(n||"").trim().replace(/[\s+]+$/, ""); }; return t(a)+" + "+t(b); }
 function lineReady(line){
   if(line.kind==="service") return !!(line.name||"").trim();
   return line.kind==="combo" ? !!(line.baseId && (line.coverType || line.coverId)) : !!line.productId;
@@ -260,6 +264,7 @@ function reservedFor(kind, id){
       var left=lineLeft(li);
       if(kind==="product" && li.kind!=="combo" && li.productId===id) total+=left;
       if(kind==="base" && li.kind==="combo" && li.baseId===id) total+=left;
+      if(kind==="base" && li.kind==="combo" && li.base2Id===id) total+=left;
       if(kind==="cover" && li.kind==="combo" && li.coverId===id) total+=left;
     });
   });
@@ -289,7 +294,7 @@ function deliveryPlan(t){
   (t.lineItems||[]).forEach(function(li){
     var left=lineLeft(li); if(!left) return;
     if(needsColour(li)){ later.push({name:li.name+" (choose the cover colours)", qty:left, li:li}); return; }
-    var keys = li.kind==="combo" ? [onShelf("base",li.baseId), onShelf("cover",li.coverId)] : [onShelf("product",li.productId)];
+    var keys = li.kind==="combo" ? [onShelf("base",li.baseId), onShelf("cover",li.coverId)].concat(li.base2Id ? [onShelf("base",li.base2Id)] : []) : [onShelf("product",li.productId)];
     var take=Math.min.apply(null, [left].concat(keys.map(function(k){ return shelf[k]; })));
     keys.forEach(function(k){ shelf[k]-=take; });
     if(take>0) now.push({name:li.name+(li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : ""), qty:take, li:li});
@@ -1323,10 +1328,10 @@ function advance(t, next){
    17. OFFER COMPOSER
    ============================================================ */
 /* With a quotation, the composer edits it; without, it starts a new offer. */
-function blankLine(){ return {kind:"product", productId:"", baseId:"", coverId:"", coverType:"", serviceId:"", name:"", unit:"", qty:1, unitPrice:0, touched:false}; }
+function blankLine(){ return {kind:"product", productId:"", baseId:"", base2Id:"", coverId:"", coverType:"", serviceId:"", name:"", unit:"", qty:1, unitPrice:0, touched:false}; }
 function linesFrom(t){
   return (t.lineItems||[]).map(function(li){
-    return {kind:li.kind, productId:li.productId||"", baseId:li.baseId||"", coverId:li.coverId||"", coverType:li.coverType||"", serviceId:li.serviceId||"",
+    return {kind:li.kind, productId:li.productId||"", baseId:li.baseId||"", base2Id:li.base2Id||"", coverId:li.coverId||"", coverType:li.coverType||"", serviceId:li.serviceId||"",
       name:li.kind==="service" ? li.name : "", unit:li.unit||"", qty:num(li.qty), unitPrice:num(li.unitPrice), touched:true};
   });
 }
@@ -1672,7 +1677,7 @@ function applySet(id){
   var st=byId(state.sets, id); if(!st) return;
   var rows=(st.lines||[]).map(function(l){
     var sv=l.kind==="service" && l.serviceId ? serviceById(l.serviceId) : null;
-    return {kind:l.kind||"product", productId:l.productId||"", baseId:l.baseId||"", coverId:l.coverId||"", coverType:l.coverType||"", serviceId:l.serviceId||"",
+    return {kind:l.kind||"product", productId:l.productId||"", baseId:l.baseId||"", base2Id:l.base2Id||"", coverId:l.coverId||"", coverType:l.coverType||"", serviceId:l.serviceId||"",
       name:l.kind==="service" ? (l.name || (sv && sv.name) || "") : "", unit:l.unit||(sv && sv.unit)||"", qty:0,
       unitPrice: sv ? num(sv.rate) : 0, touched: l.kind==="service"};
   });
@@ -1693,7 +1698,7 @@ $("of-set-save").addEventListener("click", function(){
   ], function(){
     if(!val("ls-name")){ toast("Give it a name first", true); return false; }
     save("offer_sets", null, {name:val("ls-name"), lines:rows.map(function(l){
-      return {kind:l.kind, productId:l.productId||null, baseId:l.baseId||null, coverId:l.coverId||null, coverType:l.coverType||null, serviceId:l.serviceId||null,
+      return {kind:l.kind, productId:l.productId||null, baseId:l.baseId||null, base2Id:l.base2Id||null, coverId:l.coverId||null, coverType:l.coverType||null, serviceId:l.serviceId||null,
         name:l.kind==="service" ? (l.name||"") : null, unit:l.unit||null};
     })}, function(){ renderSetPicker(); toast("Saved as a set — it is on the list next time"); });
   });
@@ -1843,7 +1848,8 @@ function renderComposerIn(){
     var activeServices=(state.services||[]).filter(function(sv){ return sv.active!==false; });
     var avail = null;
     if(ln.kind==="combo"){ var bb=baseById(ln.baseId), cc=coverById(ln.coverId);
-      if(bb) avail=availableOf("base",bb); if(cc) avail=Math.min(avail==null?Infinity:avail, availableOf("cover",cc)); }
+      if(bb) avail=availableOf("base",bb); if(cc) avail=Math.min(avail==null?Infinity:avail, availableOf("cover",cc));
+      var b2=baseById(ln.base2Id); if(b2) avail=Math.min(avail==null?Infinity:avail, availableOf("base",b2)); }
     else if(ln.kind!=="service"){ var pp=productById(ln.productId); if(pp) avail=availableOf("product",pp); }
     var types=state.coverTypes||[];
     return '<div class="li" data-i="'+i+'">'+
@@ -1862,6 +1868,14 @@ function renderComposerIn(){
         '</select>'+
         (ln.kind==="service" ? '<input data-f="svcname" type="text" style="margin-top:6px" placeholder="What the work is" value="'+esc(ln.name||"")+'">'+
           '<div class="tiny faint" style="margin-top:4px">labour · no stock'+(ln.unit ? ' · per '+esc(ln.unit) : '')+'</div>' : '')+
+        /* A second base can join the first under one cover: one line, "first + second", both prices. */
+        (ln.kind==="combo" && ln.baseId ? (ln.base2Id || ln.pairing
+          ? '<div style="display:flex; gap:6px; margin-top:6px; align-items:center"><span class="tiny faint">+</span><select data-f="base2"><option value="">Second base…</option>'+
+              state.bases.filter(function(b){ var first=baseById(ln.baseId); return !first || !first.line || b.line===first.line; }).map(function(b){
+                return '<option value="'+b.id+'"'+(String(ln.base2Id)===b.id?" selected":"")+'>'+esc(b.name)+'</option>'; }).join("")+'</select>'+
+              '<button class="btn quiet sm" data-f="unpair" type="button" aria-label="Remove the second base">×</button></div>'+
+              (ln.base2Id ? '<div class="tiny faint" style="margin-top:4px">prints as: '+esc(lineName(ln))+' · one cover</div>' : '')
+          : '<button class="btn quiet sm" data-f="pair" type="button" style="margin-top:4px; padding-left:0">+ Join a second base</button>') : '')+
         /* A base is offered with a cover type only (Q, S…); the colours come after the client agrees. */
         (ln.kind==="combo" ? '<select data-f="ctype"><option value="">Cover type…</option>'+types.map(function(ct){
             return '<option value="'+esc(ct.code)+'"'+(ct.code===(ln.coverType || (coverById(ln.coverId)||{}).line)?" selected":"")+'>'+esc(ct.code)+(ct.name && ct.name!==ct.code ? ' — '+esc(ct.name) : '')+'</option>'; }).join("")+'</select>'+
@@ -1888,6 +1902,8 @@ function renderComposerIn(){
     row.querySelectorAll("[data-f]").forEach(function(inp){
       var f=inp.dataset.f;
       if(f==="remove"){ inp.addEventListener("click", function(){ state.offer.lines.splice(i,1); renderComposer(); }); return; }
+      if(f==="pair"){ inp.addEventListener("click", function(){ state.offer.lines[i].pairing=true; renderComposer(); }); return; }
+      if(f==="unpair"){ inp.addEventListener("click", function(){ var L=state.offer.lines[i]; L.pairing=false; L.base2Id=""; L.touched=false; renderComposer(); }); return; }
       /* Typing the name of a service must not redraw the row under the cursor. */
       if(f==="svcname"){ inp.addEventListener("input", function(){ state.offer.lines[i].name=inp.value; }); return; }
       inp.addEventListener("input", function(){
@@ -1897,7 +1913,7 @@ function renderComposerIn(){
           L.serviceId=""; L.touched=false;
           if(v.indexOf("p:")===0){ L.kind="product"; L.productId=v.slice(2); L.baseId=""; L.coverId=""; }
           else if(v.indexOf("b:")===0){
-            L.kind="combo"; L.baseId=v.slice(2); L.productId=""; L.coverId="";
+            L.kind="combo"; L.baseId=v.slice(2); L.productId=""; L.coverId=""; L.base2Id=""; L.pairing=false;
             /* Start from the base's own line when it is a type, otherwise the only type there is. */
             var bb2=baseById(L.baseId), ts=state.coverTypes||[];
             L.coverType = (bb2 && coverTypeByCode(bb2.line)) ? bb2.line : (ts.length===1 ? ts[0].code : "");
@@ -1912,6 +1928,7 @@ function renderComposerIn(){
           else { L.kind="product"; L.productId=""; L.baseId=""; L.coverId=""; }
         } else if(f==="ctype"){ L.coverType=inp.value; L.coverId=""; L.touched=false; }
         else if(f==="colour"){ L.coverId=inp.value; }
+        else if(f==="base2"){ L.base2Id=inp.value; L.touched=false; }
         else if(f==="price"){ L.touched=true; L.unitPrice=num(inp.value); }
         else if(f==="qty"){ L.qty=num(inp.value); }
         renderComposer();
@@ -2067,7 +2084,7 @@ $("of-save").addEventListener("click", function(){
     lines:done.map(function(l){
       var base={kind:l.kind, qty:num(l.qty), standardPrice:Math.round(offerStandard(l,ctx)*100)/100, unitPrice:num(l.unitPrice)};
       if(l.kind==="service"){ base.serviceId=l.serviceId||null; base.name=(l.name||"").trim(); base.unit=l.unit||""; }
-      else if(l.kind==="combo"){ base.baseId=l.baseId; base.coverId=l.coverId||null; base.coverType=l.coverType || (coverById(l.coverId)||{}).line || null; } else { base.productId=l.productId; }
+      else if(l.kind==="combo"){ base.baseId=l.baseId; base.base2Id=l.base2Id||null; base.coverId=l.coverId||null; base.coverType=l.coverType || (coverById(l.coverId)||{}).line || null; } else { base.productId=l.productId; }
       return base;
     })
   };
@@ -2139,6 +2156,9 @@ function lineImages(li){
   if(li.kind==="combo"){
     var c=coverById(li.coverId), b=baseById(li.baseId), type=li.coverType || (c && c.line);
     var set = b && b.typeImages && type ? (b.typeImages[type]||[]) : [];
+    /* Two bases: a picture of each. */
+    var b2=baseById(li.base2Id), set2 = b2 && b2.typeImages && type ? (b2.typeImages[type]||[]) : [];
+    if(b2 && (set.length || set2.length)) return set.slice(0,2).concat(set2.slice(0,2));
     if(set.length) return set;
     var one=(c&&c.image) || (b&&b.image); return one ? [one] : [];
   }
@@ -2172,7 +2192,7 @@ function openDocIn(t, kind, updated){
   var merged=[], seen={};
   lines.forEach(function(li){
     /* Colours split a base line for the warehouse; the client's papers print it as one row. */
-    var key = li.kind==="service" ? null : [li.kind, li.productId||"", li.baseId||"", isNote ? (li.coverId||"") : (li.coverType || (coverById(li.coverId)||{}).line || li.coverId || ""), r2(li.unitPrice)].join("|");
+    var key = li.kind==="service" ? null : [li.kind, li.productId||"", li.baseId||"", li.base2Id||"", isNote ? (li.coverId||"") : (li.coverType || (coverById(li.coverId)||{}).line || li.coverId || ""), r2(li.unitPrice)].join("|");
     if(key && seen[key]){ seen[key].qty=num(seen[key].qty)+num(li.qty); seen[key].deliveredQty=num(seen[key].deliveredQty)+num(li.deliveredQty); return; }
     var copy=Object.assign({}, li); merged.push(copy); if(key) seen[key]=copy;
   });
@@ -2655,7 +2675,7 @@ function wireAddButtons(){
 /* ---------- Stock item card: who it is reserved for, what is coming, where it went ---------- */
 function lineUses(li, kind, id){
   if(kind==="product") return li.kind!=="combo" && li.productId===id;
-  if(kind==="base") return li.kind==="combo" && li.baseId===id;
+  if(kind==="base") return li.kind==="combo" && (li.baseId===id || li.base2Id===id);
   return li.kind==="combo" && li.coverId===id;
 }
 function reservationsFor(kind, id){

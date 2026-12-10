@@ -437,7 +437,7 @@ class SalesController extends Controller
                     continue;
                 }
                 $parts = $li->kind === 'combo'
-                    ? [$load(Base::class, $li->base_id), $load(Cover::class, $li->cover_id)]
+                    ? [$load(Base::class, $li->base_id), $load(Base::class, $li->base2_id), $load(Cover::class, $li->cover_id)]
                     : [$load(Product::class, $li->product_id)];
                 $parts = array_filter($parts);
                 // A base + cover pair can only go out as many times as the scarcer half allows.
@@ -574,6 +574,7 @@ class SalesController extends Controller
                 // The same item at the same price joins the row already on the deal instead of a second row.
                 $li = $tx->items()->lockForUpdate()->get()->first(fn ($x) => $x->kind === $item['kind']
                     && (int) $x->product_id === (int) ($item['product_id'] ?? 0) && (int) $x->base_id === (int) ($item['base_id'] ?? 0)
+                    && (int) $x->base2_id === (int) ($item['base2_id'] ?? 0)
                     && (int) $x->cover_id === (int) ($item['cover_id'] ?? 0) && abs($x->unit_price - $item['unit_price']) < 0.005);
                 if ($li) {
                     $li->qty += $item['qty'];
@@ -635,6 +636,7 @@ class SalesController extends Controller
                     throw ValidationException::withMessages(["lines.$i" => 'The colours for '.$li->name.' add up to '.$total.', not '.$li->qty.'.']);
                 }
                 $base = Base::find($li->base_id);
+                $base2 = $li->base2_id ? Base::find($li->base2_id) : null;
                 foreach (array_values($row['covers']) as $k => $c) {
                     $cover = Cover::find($c['coverId']);
                     if (! $cover || ($li->cover_type && $cover->line && $cover->line !== $li->cover_type)) {
@@ -643,7 +645,7 @@ class SalesController extends Controller
                     $target = $k === 0 ? $li : $li->replicate();
                     $target->cover_id = $cover->id;
                     $target->qty = $c['qty'];
-                    $target->cost_snapshot = (float) ($base?->cost ?? 0) + (float) $cover->cost;
+                    $target->cost_snapshot = (float) ($base?->cost ?? 0) + (float) ($base2?->cost ?? 0) + (float) $cover->cost;
                     $target->save();
                 }
             }
@@ -672,7 +674,7 @@ class SalesController extends Controller
     private function stockParts($li): array
     {
         $parts = $li->kind === 'combo'
-            ? [Base::lockForUpdate()->find($li->base_id), Cover::lockForUpdate()->find($li->cover_id)]
+            ? [Base::lockForUpdate()->find($li->base_id), $li->base2_id ? Base::lockForUpdate()->find($li->base2_id) : null, Cover::lockForUpdate()->find($li->cover_id)]
             : [Product::lockForUpdate()->find($li->product_id)];
 
         return array_values(array_filter($parts));
@@ -751,6 +753,7 @@ class SalesController extends Controller
             'lines.*.unit' => 'nullable|string|max:40',
             'lines.*.productId' => 'nullable|integer',
             'lines.*.baseId' => 'nullable|integer',
+            'lines.*.base2Id' => 'nullable|integer',
             'lines.*.coverId' => 'nullable|integer',
             'lines.*.coverType' => 'nullable|string|max:20',
             // A row at 0 prints as an option the client could add; at least one row needs a quantity.
@@ -777,7 +780,7 @@ class SalesController extends Controller
                     throw ValidationException::withMessages(["lines.$i" => 'Say what the work is on every service line.']);
                 }
                 $items[] = [
-                    'kind' => 'service', 'service_id' => $service?->id, 'product_id' => null, 'base_id' => null, 'cover_id' => null,
+                    'kind' => 'service', 'service_id' => $service?->id, 'product_id' => null, 'base_id' => null, 'base2_id' => null, 'cover_id' => null,
                     'name' => $name, 'unit' => ($line['unit'] ?? null) ?: $service?->unit, 'cost_snapshot' => 0,
                     'qty' => (int) $line['qty'],
                     'unit_price' => round((float) $line['unitPrice'], 2),
@@ -789,6 +792,11 @@ class SalesController extends Controller
             if ($line['kind'] === 'combo') {
                 // A base is sold with a cover type (Q, S…); the colour may already be known or chosen later.
                 $base = Base::find($line['baseId'] ?? 0);
+                // A second base can join the first under the same cover (one line, both taken from stock).
+                $base2 = ! empty($line['base2Id']) ? Base::find($line['base2Id']) : null;
+                if (! empty($line['base2Id']) && ! $base2) {
+                    throw ValidationException::withMessages(["lines.$i" => 'The second base is not in the list.']);
+                }
                 $cover = ! empty($line['coverId']) ? Cover::find($line['coverId']) : null;
                 $type = ($line['coverType'] ?? null) ?: $cover?->line;
                 if (! $base || (! $cover && ! $type)) {
@@ -801,11 +809,11 @@ class SalesController extends Controller
                     throw ValidationException::withMessages(["lines.$i" => 'Cover type '.$type.' is not in the list.']);
                 }
                 $row = [
-                    'kind' => 'combo', 'base_id' => $base->id, 'cover_id' => $cover?->id, 'cover_type' => $type, 'product_id' => null,
-                    // The client sees the base's name; the colour is the warehouse's business.
-                    'name' => $base->name,
+                    'kind' => 'combo', 'base_id' => $base->id, 'base2_id' => $base2?->id, 'cover_id' => $cover?->id, 'cover_type' => $type, 'product_id' => null,
+                    // The client sees the base's name ("first + second" for two); the colour is the warehouse's business.
+                    'name' => $base2 ? self::pairName($base->name, $base2->name) : $base->name,
                     // Until the colour is chosen, the cover's cost is the average of that type's covers.
-                    'cost_snapshot' => (float) $base->cost + (float) ($cover ? $cover->cost : (Cover::where('line', $type)->avg('cost') ?? 0)),
+                    'cost_snapshot' => (float) $base->cost + (float) ($base2?->cost ?? 0) + (float) ($cover ? $cover->cost : (Cover::where('line', $type)->avg('cost') ?? 0)),
                 ];
             } else {
                 $product = Product::find($line['productId'] ?? 0);
@@ -813,7 +821,7 @@ class SalesController extends Controller
                     throw ValidationException::withMessages(["lines.$i" => 'Choose an item for every line.']);
                 }
                 $row = [
-                    'kind' => 'product', 'product_id' => $product->id, 'base_id' => null, 'cover_id' => null,
+                    'kind' => 'product', 'product_id' => $product->id, 'base_id' => null, 'base2_id' => null, 'cover_id' => null,
                     'name' => $product->name, 'cost_snapshot' => (float) $product->cost,
                 ];
             }
@@ -825,6 +833,14 @@ class SalesController extends Controller
         }
 
         return $items;
+    }
+
+    /** "1 gang lighting +" and "3 gang curtain +" read "1 gang lighting + 3 gang curtain". */
+    public static function pairName(string $a, string $b): string
+    {
+        $trim = fn ($n) => rtrim(trim($n), " +");
+
+        return $trim($a).' + '.$trim($b);
     }
 
     private function requireQuantity(array $items): void

@@ -48,6 +48,7 @@ class TransactionItem extends Model
             $row['unit'] = (string) $this->unit;
         } elseif ($this->kind === 'combo') {
             $row['baseId'] = self::sid($this->base_id);
+            $row['base2Id'] = self::sid($this->base2_id);
             $row['coverId'] = self::sid($this->cover_id);
             $row['coverType'] = (string) $this->cover_type;
         } else {

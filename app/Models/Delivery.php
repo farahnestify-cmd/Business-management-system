@@ -33,6 +33,7 @@ class Delivery extends Model
             'kind' => $li?->kind,
             'productId' => self::sid($li?->product_id),
             'baseId' => self::sid($li?->base_id),
+            'base2Id' => self::sid($li?->base2_id),
             'coverId' => self::sid($li?->cover_id),
             'qty' => (int) $this->qty,
             'type' => $this->type ?: 'out',
