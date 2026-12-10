@@ -15,9 +15,10 @@
 <body>
 <div id="app">
   <aside id="rail">
-    <div class="wordmark">
-      <b id="brand-mark">Nestify</b>
-      <span id="brand-sub">Operations</span>
+    <div class="wordmark rail-brand">
+      <div class="rail-mark" role="img" aria-label="nestify"></div>
+      <b id="brand-mark" class="sr-only">Nestify</b>
+      <span id="brand-sub" class="sr-only">Operations</span>
     </div>
     <nav id="nav">
       <button class="nav-btn" data-view="today" aria-current="true">
