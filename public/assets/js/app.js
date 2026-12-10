@@ -3474,7 +3474,6 @@ function renderContacts(){
   var f=state.filters.contacts;
   var rows=state.clients.filter(function(c){
     if(f==="all") return true;
-    if(f==="owing") return clientStats(c).outstanding>0.004;
     return c.type===f;
   });
   var before=rows.length, cf=contactF;

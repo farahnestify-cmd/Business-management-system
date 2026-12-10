@@ -296,7 +296,6 @@
               <button type="button" data-f="Dealer">Dealers</button>
               <button type="button" data-f="Partner">Partners</button>
               <button type="button" data-f="End User">End users</button>
-              <button type="button" data-f="owing">Owing</button>
             </div>
             <button class="btn sm" type="button" data-add="client" data-need="contacts:2">Add contact</button>
           </div>
