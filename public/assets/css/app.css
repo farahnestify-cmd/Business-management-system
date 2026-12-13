@@ -1,22 +1,22 @@
 /* ============================================================
    Nestify Desk — operations system
-   Palette: chalk / paper / graphite ink / aluminium, semantic status only
+   Palette: nestify — the wordmark's grey (#494A4B) on white and neutral greys; colour only for status
    Type: Schibsted Grotesk (UI) + IBM Plex Mono (all figures)
    ============================================================ */
 :root{
-  --chalk:#EFF1EE;
+  --chalk:#F1F1F1;
   --paper:#FFFFFF;
-  --paper-2:#F7F8F6;
-  --paper-3:#E8EBE6;
-  --line:#DEE2DC;
-  --line-strong:#C4C9C1;
-  --ink:#171A17;
-  --ink-2:#5B615A;
-  --ink-3:#8B918A;
-  --accent:#243029;
-  --accent-2:#33453A;
+  --paper-2:#F7F7F7;
+  --paper-3:#EBEBEB;
+  --line:#E1E1E1;
+  --line-strong:#C8C8C9;
+  --ink:#1E1F20;
+  --ink-2:#5E5F61;
+  --ink-3:#8E8F91;
+  --accent:#494A4B;
+  --accent-2:#5C5D5F;
   --accent-ink:#FFFFFF;
-  --accent-wash:#E2E7E2;
+  --accent-wash:#EDEDED;
   --good:#2F6B4F;   --good-wash:#E3EDE6;
   --warn:#8E5B15;   --warn-wash:#F4E9D9;
   --bad:#A3352C;    --bad-wash:#F6E2DF;
@@ -34,17 +34,17 @@
   --gutter:34px;
   --radius:6px;
   --radius-lg:10px;
-  --lift:0 1px 1px rgba(23,26,23,.03), 0 8px 24px -14px rgba(23,26,23,.22);
+  --lift:0 1px 1px rgba(30,31,32,.03), 0 8px 24px -14px rgba(30,31,32,.22);
 
   --f-ui:'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono:'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --chalk:#0E100F; --paper:#171A18; --paper-2:#1C201E; --paper-3:#242926;
-    --line:#282D2A; --line-strong:#3A403C;
-    --ink:#E9ECE8; --ink-2:#9BA298; --ink-3:#6D746B;
-    --accent:#E4E8E2; --accent-2:#FFFFFF; --accent-ink:#12150F; --accent-wash:#242926;
+    --chalk:#101011; --paper:#18191A; --paper-2:#1D1E1F; --paper-3:#262728;
+    --line:#2B2C2D; --line-strong:#3D3E40;
+    --ink:#ECECEC; --ink-2:#A1A2A4; --ink-3:#717274;
+    --accent:#E9E9E9; --accent-2:#FFFFFF; --accent-ink:#161718; --accent-wash:#262728;
     --good:#69B189; --good-wash:#1A2A21;
     --warn:#D19A4E; --warn-wash:#2C2317;
     --bad:#DE8177;  --bad-wash:#2E1D1A;
@@ -53,10 +53,10 @@
   }
 }
 :root[data-theme="dark"]{
-  --chalk:#0E100F; --paper:#171A18; --paper-2:#1C201E; --paper-3:#242926;
-  --line:#282D2A; --line-strong:#3A403C;
-  --ink:#E9ECE8; --ink-2:#9BA298; --ink-3:#6D746B;
-  --accent:#E4E8E2; --accent-2:#FFFFFF; --accent-ink:#12150F; --accent-wash:#242926;
+  --chalk:#101011; --paper:#18191A; --paper-2:#1D1E1F; --paper-3:#262728;
+  --line:#2B2C2D; --line-strong:#3D3E40;
+  --ink:#ECECEC; --ink-2:#A1A2A4; --ink-3:#717274;
+  --accent:#E9E9E9; --accent-2:#FFFFFF; --accent-ink:#161718; --accent-wash:#262728;
   --good:#69B189; --good-wash:#1A2A21;
   --warn:#D19A4E; --warn-wash:#2C2317;
   --bad:#DE8177;  --bad-wash:#2E1D1A;
@@ -274,8 +274,8 @@ input.mono,select.mono{font-family:var(--f-mono)}
 /* The side panel: drag its left edge to any width (kept for next time), or expand it. */
 .drawer{margin:0 0 0 auto; height:100%; max-width:none; width:min(var(--drawer-w, 560px),100%); border-radius:0; display:flex; flex-direction:column; position:relative}
 .drawer-grip{position:absolute; left:-4px; top:0; bottom:0; width:10px; cursor:ew-resize; z-index:2}
-.drawer-grip::after{content:""; position:absolute; left:3px; top:50%; width:4px; height:44px; margin-top:-22px; border-radius:2px; background:var(--line-strong, #C9CDC8); opacity:.8}
-.drawer-grip:hover::after, body.resizing .drawer-grip::after{background:var(--accent, #2F3A32); opacity:1}
+.drawer-grip::after{content:""; position:absolute; left:3px; top:50%; width:4px; height:44px; margin-top:-22px; border-radius:2px; background:var(--line-strong); opacity:.8}
+.drawer-grip:hover::after, body.resizing .drawer-grip::after{background:var(--accent); opacity:1}
 body.resizing{cursor:ew-resize; user-select:none}
 @media (max-width:720px){ .drawer-grip, #drawer-wide{display:none} }
 .drawer .sheet-body{max-height:none; flex:1}
@@ -346,10 +346,10 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 .p-item .mono{color:var(--text-2); font-size:12px}
 
 /* ---------------- Printable documents ---------------- */
-#doc{background:#FFFFFF; color:#161A16; font-size:14.5px}
+#doc{background:#FFFFFF; color:#1E1F20; font-size:14.5px}
 /* One .d-page is one page of the PDF; on screen they simply stack. */
 #doc .d-page{background:#FFFFFF; padding:46px 48px 40px; position:relative}
-#doc .d-page + .d-page{border-top:1px solid #E8EAE7}
+#doc .d-page + .d-page{border-top:1px solid #E6E6E6}
 #doc .d-page-full{padding:0}
 #doc .d-page-bar{padding:0; display:flex; flex-direction:column; min-height:520px}
 #doc .d-body{padding:34px 48px 30px; flex:1 1 auto; display:flex; flex-direction:column}
@@ -359,22 +359,22 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-spacer{flex:1 1 auto; min-height:30px}
 #doc.paged .d-page{width:794px; min-height:1123px; box-sizing:border-box; border-top:none}
 #doc.paged .d-page-full, #doc.paged .d-page-bar{height:1123px}
-#doc .d-bar{display:flex; justify-content:space-between; align-items:center; padding:22px 48px 16px; border-bottom:1px solid #E8EAE7}
+#doc .d-bar{display:flex; justify-content:space-between; align-items:center; padding:22px 48px 16px; border-bottom:1px solid #E6E6E6}
 #doc .d-word{font-size:22px; font-weight:500; letter-spacing:-0.01em; color:#45484B}
 #doc .d-logo{height:26px; width:auto; object-fit:contain}
 #doc .d-word-mark{width:68px; height:auto; display:block}
 #doc .d-logo-big{height:30px; width:auto; object-fit:contain; display:block; margin-bottom:6px}
-#doc .d-bar-r{font-size:12px; letter-spacing:.01em; color:#8B928B}
-#doc .d-footbar{display:flex; justify-content:space-between; padding:14px 48px 20px; border-top:1px solid #E8EAE7; font-size:10.5px; color:#8B928B; letter-spacing:.04em}
-#doc .d-cover{height:100%; min-height:520px; background:#FFFFFF; color:#161A16;
+#doc .d-bar-r{font-size:12px; letter-spacing:.01em; color:#8E8F91}
+#doc .d-footbar{display:flex; justify-content:space-between; padding:14px 48px 20px; border-top:1px solid #E6E6E6; font-size:10.5px; color:#8E8F91; letter-spacing:.04em}
+#doc .d-cover{height:100%; min-height:520px; background:#FFFFFF; color:#1E1F20;
   display:flex; flex-direction:column; justify-content:space-between; padding:150px 46px 70px; box-sizing:border-box}
-#doc .d-cover-top{display:flex; justify-content:space-between; font-size:11.5px; font-weight:600; line-height:1.7; color:#3C423C}
+#doc .d-cover-top{display:flex; justify-content:space-between; font-size:11.5px; font-weight:600; line-height:1.7; color:#3D3E40}
 #doc .d-cover-top .r{text-align:right}
 #doc .d-cover-mid{display:flex; flex-direction:column; align-items:center; text-align:center; padding:40px 0}
 #doc .d-cover-mid img{max-width:62%; max-height:150px; object-fit:contain; display:block}
 #doc .d-cover-word{font-size:84px; font-weight:400; letter-spacing:-0.02em; line-height:1; color:#45484B}
-#doc .d-cover-tag{margin-top:34px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#161A16}
-#doc .d-cover-foot{text-align:center; font-size:17px; color:#6A716A}
+#doc .d-cover-tag{margin-top:34px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#1E1F20}
+#doc .d-cover-foot{text-align:center; font-size:17px; color:#6C6D6F}
 #doc .d-opening{display:flex; flex-direction:column}
 #doc .d-opening-pic{flex:1; display:flex; align-items:center; justify-content:center; padding:60px 0 20px}
 #doc .d-opening-pic img{width:82%; max-height:460px; object-fit:contain; display:block; margin:0 auto}
@@ -384,54 +384,54 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-cover-mid img.d-wordmark, #doc .d-back img.d-wordmark{width:309px; max-width:none; max-height:none; height:auto}
 /* On the cover the word itself sits on the centre line (the ® hangs to its right): 309px wide, of which the ® takes 33px. */
 #doc .d-cover-mid img.d-wordmark{margin-left:33px}
-#doc .d-back-tag{margin-top:14px; font-size:13px; color:#8B928B}
+#doc .d-back-tag{margin-top:14px; font-size:13px; color:#8E8F91}
 /* On the branded pages the bar is the letterhead, so the sheet's own wordmark and contact strip would repeat it. */
 #doc .d-page-bar .d-mark, #doc .d-page-bar .d-foot{display:none}
 #doc .d-page-bar .d-top{justify-content:flex-end; padding-bottom:16px}
-#doc .d-intro{font-size:14.5px; font-weight:600; line-height:1.75; color:#161A16; margin:0; white-space:pre-wrap; text-align:justify}
-#doc .d-bullets{margin:40px 0 0; padding-left:18px; font-size:12.5px; font-weight:500; line-height:2; color:#161A16}
+#doc .d-intro{font-size:14.5px; font-weight:600; line-height:1.75; color:#1E1F20; margin:0; white-space:pre-wrap; text-align:justify}
+#doc .d-bullets{margin:40px 0 0; padding-left:18px; font-size:12.5px; font-weight:500; line-height:2; color:#1E1F20}
 .brand-box{display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-height:44px}
 .brand-box img{max-height:44px; max-width:180px; object-fit:contain; border:1px solid var(--line); border-radius:var(--radius); background:#fff; padding:4px}
-#doc .d-top{display:flex; justify-content:space-between; align-items:flex-start; gap:24px; padding-bottom:20px; border-bottom:1.5px solid #161A16}
+#doc .d-top{display:flex; justify-content:space-between; align-items:flex-start; gap:24px; padding-bottom:20px; border-bottom:1.5px solid #1E1F20}
 #doc .d-mark b{display:block; font-size:24px; font-weight:500; letter-spacing:-0.01em; color:#45484B}
-#doc .d-mark span{display:block; font-size:12px; letter-spacing:.01em; color:#6A716A; margin-top:5px}
+#doc .d-mark span{display:block; font-size:12px; letter-spacing:.01em; color:#6C6D6F; margin-top:5px}
 #doc .d-kind{text-align:right}
-#doc .d-kind .k{font-size:11.5px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#6A716A}
+#doc .d-kind .k{font-size:11.5px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#6C6D6F}
 #doc .d-kind .r{font-family:var(--f-mono); font-size:20px; font-weight:500; letter-spacing:-0.02em; margin-top:4px}
-#doc .d-kind .dt{font-size:12px; color:#6A716A; margin-top:3px; font-family:var(--f-mono)}
+#doc .d-kind .dt{font-size:12px; color:#6C6D6F; margin-top:3px; font-family:var(--f-mono)}
 #doc .d-meta{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:22px}
-#doc .d-meta .k{font-size:10px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:#8B928B; margin-bottom:4px}
+#doc .d-meta .k{font-size:10px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:#8E8F91; margin-bottom:4px}
 #doc .d-meta .v{font-size:14px}
 #doc table{margin-top:26px; font-size:14px; width:100%; border-collapse:collapse}
-#doc thead th{background:transparent; color:#8B928B; border-bottom:1px solid #161A16; padding:7px 0; font-size:10px; letter-spacing:.13em}
+#doc thead th{background:transparent; color:#8E8F91; border-bottom:1px solid #1E1F20; padding:7px 0; font-size:10px; letter-spacing:.13em}
 #doc thead th.num,#doc td.num{text-align:right}
-#doc tbody td{border-bottom:1px solid #E8EAE7; padding:9px 0; color:#161A16}
+#doc tbody td{border-bottom:1px solid #E6E6E6; padding:9px 0; color:#1E1F20}
 #doc tbody td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 #doc .d-tot{margin:14px 0 0 auto; width:270px; display:flex; flex-direction:column; gap:6px}
 #doc .d-tot .r{display:flex; justify-content:space-between; font-size:14px}
 #doc .d-tot .r span:last-child{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
-#doc .d-tot .r.g{font-size:17px; font-weight:600; border-top:1px solid #161A16; padding-top:8px; margin-top:4px}
+#doc .d-tot .r.g{font-size:17px; font-weight:600; border-top:1px solid #1E1F20; padding-top:8px; margin-top:4px}
 /* The items table on printed documents: a grey heading row, ruled lines, centred figures. */
 /* Only a line under each row: no frame and no lines down the sides. */
 #doc table.d-items{font-size:12px; border:none}
 #doc table.d-items th, #doc table.d-items td{padding:8px 8px; border-bottom:1px solid #DCDCDC; vertical-align:middle; text-align:left}
 #doc table.d-items .c{text-align:center}
-#doc table.d-items thead th{color:#161A16; font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; border-bottom:1px solid #9A9A9A; background:#FFFFFF}
+#doc table.d-items thead th{color:#1E1F20; font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; border-bottom:1px solid #9A9A9A; background:#FFFFFF}
 #doc table.d-items tr.d-ttl th{background:#E4E4E4; text-align:center; font-size:14px; font-weight:500; padding:10px 8px; border-bottom:1px solid #CFCFCF}
 #doc table.d-items td:nth-child(2){font-weight:500}
 #doc table.d-items td.pic{padding:4px 6px}
 #doc table.d-items td.pic img{max-height:30px; max-width:80px; object-fit:contain; display:inline-block; vertical-align:middle}
-#doc table.d-items tr.opt td{font-style:italic; color:#6A716A}
+#doc table.d-items tr.opt td{font-style:italic; color:#6C6D6F}
 #doc table.d-tot2{width:62%; margin:0 0 0 auto; font-size:12px; border:none}
 #doc table.d-tot2 td{padding:9px 10px; border-bottom:1px solid #DCDCDC; font-weight:500}
 #doc table.d-tot2 td.c{text-align:center; width:38%}
 #doc table.d-tot2 tr.g td{font-weight:700; font-size:13px}
-#doc .d-note{margin-top:0; padding-top:14px; border-top:1px solid #E8EAE7; font-size:12px; color:#6A716A; line-height:1.6; white-space:pre-wrap}
+#doc .d-note{margin-top:0; padding-top:14px; border-top:1px solid #E6E6E6; font-size:12px; color:#6C6D6F; line-height:1.6; white-space:pre-wrap}
 #doc .d-sign{display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:38px}
-#doc .d-sign div{border-top:1px solid #161A16; padding-top:7px; font-size:11px; letter-spacing:.11em; text-transform:uppercase; color:#6A716A}
-#doc .d-foot{margin-top:26px; display:flex; justify-content:space-between; font-size:11px; color:#8B928B; letter-spacing:.04em}
+#doc .d-sign div{border-top:1px solid #1E1F20; padding-top:7px; font-size:11px; letter-spacing:.11em; text-transform:uppercase; color:#6C6D6F}
+#doc .d-foot{margin-top:26px; display:flex; justify-content:space-between; font-size:11px; color:#8E8F91; letter-spacing:.04em}
 #doc-sheet{max-width:760px}
-#doc-sheet .sheet-body{padding:0; background:#EFF1EE}
+#doc-sheet .sheet-body{padding:0; background:#F1F1F1}
 /* Full-screen preview: the whole window, pages at A4 width on a grey desk, like a PDF viewer. */
 #doc-overlay.doc-full{padding:0}
 #doc-overlay.doc-full #doc-sheet{max-width:none; width:100vw; height:100vh; max-height:none; margin:0; border-radius:0; display:flex; flex-direction:column}
@@ -486,7 +486,7 @@ html:not([data-role="owner"]) .c-cost{display:none!important}
 .mrow{display:grid; gap:8px; align-items:center}
 .mrow-r{grid-template-columns:1.8fr 70px 1.8fr 36px}
 .mrow-x{grid-template-columns:2fr 1.5fr 70px 110px 36px}
-.mrow-head span{font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--faint, #8B928B)}
+.mrow-head span{font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--faint, #8E8F91)}
 @media (max-width:720px){ .mrow-r,.mrow-x{grid-template-columns:1fr 1fr} .mrow-head{display:none} }
 #rep-figs{grid-template-columns:repeat(5,1fr)}
 @media (max-width:1000px){ #rep-figs{grid-template-columns:repeat(2,1fr)} }
@@ -523,13 +523,14 @@ tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 
 /* nestify's own colours: the grey of the wordmark on white (light in dark mode) */
 :root{--brand:#494A4B; --brand-ink:#FFFFFF; --brand-wash:#EDEDED}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--brand:#E9ECE8; --brand-ink:#171A18; --brand-wash:#2A2C2D} }
-:root[data-theme="dark"]{--brand:#E9ECE8; --brand-ink:#171A18; --brand-wash:#2A2C2D}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--brand:#E9E9E9; --brand-ink:#161718; --brand-wash:#2A2B2C} }
+:root[data-theme="dark"]{--brand:#E9E9E9; --brand-ink:#161718; --brand-wash:#2A2B2C}
 .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 
 /* The nestify wordmark, drawn in the brand grey through the logo's own shape. */
 .home-mark, .rail-mark{background:var(--brand); -webkit-mask:url("../img/nestify-mark.svg") no-repeat left center/contain; mask:url("../img/nestify-mark.svg") no-repeat left center/contain}
 .rail-mark{width:112px; aspect-ratio:338.72/119.72; margin-left:2px}
+.auth-mark{width:140px; margin-bottom:4px}
 @media (max-width:900px){ .rail-mark{width:84px} }
 
 /* Today: the nestify mark and a tile for every page */

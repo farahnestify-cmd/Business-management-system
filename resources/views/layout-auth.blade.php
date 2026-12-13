@@ -14,7 +14,7 @@
 <div class="auth">
   <div class="sheet @yield('width')">
     <div class="sheet-body">
-      <div class="wordmark"><b>Nestify</b><span>Operations</span></div>
+      <div class="wordmark"><div class="rail-mark auth-mark" role="img" aria-label="nestify"></div><span>Operations</span></div>
       @yield('body')
     </div>
   </div>
