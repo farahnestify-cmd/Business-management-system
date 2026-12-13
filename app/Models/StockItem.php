@@ -45,8 +45,6 @@ abstract class StockItem extends Model
             'stockOnHand' => (int) $this->stock_on_hand,
             'reorderThreshold' => (int) $this->reorder_threshold,
             'notes' => (string) $this->notes,
-            // Products and bases: months of warranty (null: the company's default).
-            'warrantyMonths' => $this->warranty_months ?? null,
             'image' => $this->image_data
                 ? url('/api/images/'.array_search(static::class, self::KINDS).'/'.$this->id).'?v='.substr(md5($this->image_data), 0, 10) : '',
         ];

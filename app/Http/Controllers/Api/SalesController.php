@@ -90,6 +90,7 @@ class SalesController extends Controller
                 'site' => $data['site'] ?? null,
                 'table_title' => $data['tableTitle'] ?? null,
                 'sold_by' => $data['soldBy'] ?? null,
+                'warranty_months' => $data['warrantyMonths'] ?? null,
                 'created_by' => auth()->id(),
                 'set_id' => $data['setId'] ?? null,
                 'project_id' => $data['projectId'] ?? null,
@@ -166,6 +167,7 @@ class SalesController extends Controller
                 'site' => $data['site'] ?? null,
                 'table_title' => $data['tableTitle'] ?? null,
                 'sold_by' => $data['soldBy'] ?? null,
+                'warranty_months' => $data['warrantyMonths'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
             $transaction->items()->get()->each->delete(); // one by one, so undo sees each line
@@ -220,6 +222,7 @@ class SalesController extends Controller
                 'site' => $data['site'] ?? null,
                 'table_title' => $data['tableTitle'] ?? null,
                 'sold_by' => $data['soldBy'] ?? null,
+                'warranty_months' => $data['warrantyMonths'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'created_by' => auth()->id(),
                 'set_id' => $data['setId'] ?? $src->set_id,
@@ -377,6 +380,18 @@ class SalesController extends Controller
         });
 
         return response()->json(['ok' => true, 'payment' => $payment->fresh()->toApi()]);
+    }
+
+    /** The offer's warranty: how many months, and from which date (both can be left to the defaults). */
+    public function warranty(Request $request, Transaction $transaction)
+    {
+        $data = $request->validate(['months' => 'nullable|integer|min:0|max:240', 'start' => 'nullable|date']);
+        $transaction->versions()->get()->push($transaction)->unique('id')->each->update([
+            'warranty_months' => $data['months'] ?? null,
+            'warranty_start' => $data['start'] ?? null,
+        ]);
+
+        return response()->json(['ok' => true]);
     }
 
     public function destroyPayment(Payment $payment)
@@ -787,6 +802,7 @@ class SalesController extends Controller
             'site' => 'nullable|string|max:255',
             'tableTitle' => 'nullable|string|max:255',
             'soldBy' => 'nullable|string|max:120',
+            'warrantyMonths' => 'nullable|integer|min:0|max:240',
             'lines' => 'required|array|min:1',
             'lines.*.kind' => 'required|in:product,combo,service',
             'lines.*.serviceId' => 'nullable|integer',

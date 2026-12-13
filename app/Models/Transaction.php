@@ -155,6 +155,8 @@ class Transaction extends Model
             'notes' => (string) $this->notes,
             'site' => (string) $this->site,
             'projectId' => self::sid($this->project_id),
+            'warrantyMonths' => $this->warranty_months,
+            'warrantyStart' => self::d($this->warranty_start),
             'tableTitle' => (string) $this->table_title,
             'soldBy' => (string) $this->sold_by,
             'createdBy' => self::sid($this->created_by),

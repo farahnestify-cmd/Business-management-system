@@ -311,7 +311,7 @@
         </div>
         <div class="section">
           <div class="section-head">
-            <div><h2>Warranty check</h2><p class="sub">Everything delivered, and until when it is covered. Search for the client, a phone number, an offer number or the item.</p></div>
+            <div><h2>Warranty check</h2><p class="sub">Every agreed offer and sales order, covered from the day it was agreed. Search for the client, a phone number, an offer number or an item.</p></div>
           </div>
           <div class="tbl-tools">
             <input type="search" id="wr-q" placeholder="Client, phone, offer number, item…" autocomplete="off" style="max-width:420px">
@@ -319,7 +319,7 @@
             <span class="tiny faint" id="wr-count"></span>
           </div>
           <div class="panel"><div class="table-wrap"><table>
-            <thead><tr><th>Client</th><th>Item</th><th class="num">Qty</th><th>Delivered</th><th>Covered until</th><th></th></tr></thead>
+            <thead><tr><th>Client</th><th>Offer</th><th>From</th><th>Covered until</th><th></th></tr></thead>
             <tbody id="wr-body"></tbody>
           </table></div></div>
           <div class="pager" data-pager="warranty" hidden></div>
@@ -749,6 +749,7 @@
         <div class="field of-cq" hidden><label for="of-cq-bank">Bank</label><input id="of-cq-bank" type="text"></div>
         <div class="field of-cq" hidden><label for="of-cq-due">Can be cashed on</label><input id="of-cq-due" type="date" class="mono"></div>
         <div class="field"><label for="of-due">Balance due by</label><input id="of-due" type="date" class="mono"></div>
+        <div class="field"><label for="of-warranty">Warranty (months)</label><input id="of-warranty" type="number" min="0" step="1" class="mono"></div>
       </div>
       <div class="grid g3">
         <div class="field"><label for="of-disc-pick">Discount on the total</label>

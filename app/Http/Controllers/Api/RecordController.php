@@ -64,12 +64,10 @@ class RecordController extends Controller
             ]],
             'products' => [Product::class, 'inventory', $name + [
                 'imageData' => ['image_data', 'nullable|string|max:3000000'],
-                'warrantyMonths' => ['warranty_months', 'nullable|integer|min:0|max:240'],
                 'category' => ['category', 'required|string|max:40'],
             ] + self::PRICE_BOOK + self::STOCK],
             'bases' => [Base::class, 'inventory', $name + [
                 'imageData' => ['image_data', 'nullable|string|max:3000000'],
-                'warrantyMonths' => ['warranty_months', 'nullable|integer|min:0|max:240'],
                 'typeImages' => ['type_images', 'nullable|array|max:20'],
                 'line' => ['line', 'nullable|string|max:40'],
             ] + self::PRICE_BOOK + self::STOCK],

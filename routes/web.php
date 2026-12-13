@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
             Route::post('transactions/{transaction}/milestones/{milestone}/pay', [SalesController::class, 'payMilestone']);
             Route::post('transactions/{transaction}/refunds', [SalesController::class, 'refund']);
             Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
+            Route::put('transactions/{transaction}/warranty', [SalesController::class, 'warranty']);
             Route::post('offer_sets', [OfferSetController::class, 'store']);
             Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
             Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);

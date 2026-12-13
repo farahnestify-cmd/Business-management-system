@@ -23,7 +23,7 @@ class RecordHistory
         'POST extra' => 'Extra items', 'POST colours' => 'Cover colours', 'POST pay' => 'Payment stage paid',
         'POST refunds' => 'Refund', 'POST revise' => 'New version of an offer',
         'POST service_requests' => 'New service request', 'PUT service_requests' => 'Edit service request', 'DELETE service_requests' => 'Delete service request',
-        'POST stock_order' => 'Stock order', 'PUT cheque' => 'Cheque',
+        'POST stock_order' => 'Stock order', 'PUT cheque' => 'Cheque', 'PUT warranty' => 'Warranty',
         'POST product_categories' => 'New category', 'PUT product_categories' => 'Rename category', 'DELETE product_categories' => 'Delete category',
         'POST projects' => 'New project', 'PUT projects' => 'Edit project', 'DELETE projects' => 'Delete project',
         'POST project' => 'Offer linked to a project',

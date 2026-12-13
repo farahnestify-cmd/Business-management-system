@@ -1217,6 +1217,7 @@ function openTxIn(id){
     '</div>'+
     (t.status==="Cancelled" ? cancelNote(t) : '')+
     offerProjectHtml(t)+
+    offerWarrantyHtml(t)+
     '<div class="panel"><div class="table-wrap"><table>'+
       '<thead><tr><th>Item</th><th class="num">Qty</th>'+(showDelivered?'<th class="num">Delivered</th>':'')+'<th class="num">Price</th><th class="num">Total</th></tr></thead>'+
       '<tbody>'+(lines||emptyRow(5,"No items"))+'</tbody></table></div></div>'+
@@ -1291,6 +1292,7 @@ function openTxIn(id){
 
   openDrawer((t.kind==="order" ? "Sales order " : "")+t.refNo + " · " + (t.clientName||""), html);
   wireOfferProject(t);
+  if($("tx-warranty")) $("tx-warranty").addEventListener("click", function(){ warrantyForm(t); });
   if(!can("sales",2)){
     var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
     dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"])');
@@ -1425,6 +1427,9 @@ function openComposer(tx, mode){
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = !!src;
   $("of-date").value = mode==="edit" ? txDocDate(src) : todayISO();
   $("of-paid").value=0;
+  /* Empty: the company's usual warranty, counted from the day the client agrees. */
+  $("of-warranty").value = src && src.warrantyMonths!=null ? src.warrantyMonths : "";
+  $("of-warranty").placeholder = String(num(state.settings.warrantyMonths));
   ["of-cq-no","of-cq-bank","of-cq-due"].forEach(function(id){ $(id).value=""; }); syncOfferCheque();
   $("of-notes").value = src ? (src.notes||"") : "";
   $("of-site").value = src ? (src.site||"") : "";
@@ -2143,7 +2148,7 @@ $("of-save").addEventListener("click", function(){
     clientId:ctx.client.id, region:ctx.region, dealType:ctx.type, serviceType:ctx.service,
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
     site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"),
-    salesOrder:isOrder,
+    salesOrder:isOrder, warrantyMonths:val("of-warranty")==="" ? null : valNum("of-warranty"),
     paid:paid, method:val("of-method"), chequeNo:val("of-cq-no")||null, chequeBank:val("of-cq-bank")||null, chequeDue:val("of-cq-due")||null, setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
     milestones:(state.offer.milestones||[]).filter(function(m){ return num(m.amount)>0; })
@@ -2858,8 +2863,7 @@ function editStock(kind, item){
     costsVisible() ? {id:"f-cost", label:"What it costs you", type:"number", step:"0.01", value:itemCost(d)} : null,
     {id:"f-stock", label:"On hand", type:"number", step:"1", value:num(d.stockOnHand)},
     {id:"f-reorder", label:"Reorder at", type:"number", step:"1", value:num(d.reorderThreshold)}]});
-  if(kind!=="cover") groups.push({fields:[{id:"f-warranty", label:"Warranty (months) — empty for the usual "+num(state.settings.warrantyMonths)+", 0 for none", type:"number", step:"1",
-    value:d.warrantyMonths==null ? "" : d.warrantyMonths}]});
+
   if(costsVisible()) groups.push({note:"Cost drives every margin figure in the system. Leave it at zero and margins stay blank."});
   groups.push({heading:"Picture — printed in the Image column of offers"});
   groups.push({html:'<div class="brand-box" id="f-pic-box"></div><input type="file" id="f-pic-file" accept="image/png,image/jpeg,image/webp" hidden>'});
@@ -2920,7 +2924,7 @@ function editStock(kind, item){
       cost:costsVisible() ? valNum("f-cost") : undefined,
       stockOnHand:valNum("f-stock"), reorderThreshold:valNum("f-reorder")
     };
-    if(kind!=="cover") data.warrantyMonths = val("f-warranty")==="" ? null : valNum("f-warranty");
+
     if(kind==="cover"){
       data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish");
     } else {
@@ -3557,6 +3561,25 @@ function renderContacts(){
     r.addEventListener("click", function(){ openContact(r.dataset.c); });
   });
 }
+/* On an agreed offer: its warranty, and a way to change its length or start. */
+function offerWarrantyHtml(t){
+  if(!isAgreed(t)) return "";
+  var w=txWarranty(t);
+  return '<div class="panel" style="padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap">'+
+    '<div class="tiny"><span class="muted">Warranty:</span> '+(w.months ? '<b>'+w.months+' months</b> from '+fmtDate(w.start)+' to '+fmtDate(w.until)+' ' : '<b>none</b> ')+warrantyPill(w)+'</div>'+
+    (can("sales",2) ? '<button class="btn sm" type="button" id="tx-warranty">Change</button>' : '')+'</div>';
+}
+function warrantyForm(t){
+  var w=txWarranty(t);
+  openForm("Warranty · "+rootRefOf(t), [
+    {fields:[{id:"wf-months", label:"Months (empty: the usual "+num(state.settings.warrantyMonths)+"; 0: none)", type:"number", step:"1", value:t.warrantyMonths==null ? "" : t.warrantyMonths},
+             {id:"wf-start", label:"Starts on (empty: the day it was agreed)", type:"date", value:t.warrantyStart||""}]},
+    {note:"Now: "+(w.months ? w.months+" months from "+fmtDate(w.start)+", until "+fmtDate(w.until) : "no warranty")+"."}
+  ], function(){
+    send("PUT", "transactions/"+t.id+"/warranty", {months:val("wf-months")==="" ? null : valNum("wf-months"), start:val("wf-start")||null},
+      function(){ openTx(t.id); }, "Warranty saved");
+  });
+}
 /* On a contact: what they have under warranty, and their service requests. */
 function contactWarrantyHtml(c){
   if(!can("service")) return "";
@@ -3565,7 +3588,7 @@ function contactWarrantyHtml(c){
   if(!rows.length && !reqs.length) return "";
   return '<div class="section"><p class="eyebrow">Warranty</p><div class="panel"><div class="table-wrap"><table><tbody>'+
     rows.map(function(r){
-      return '<tr><td>'+esc(r.d.name)+'<div class="tiny faint mono">'+esc(r.t.refNo)+' · '+num(r.d.qty)+' delivered '+fmtDate(r.d.date)+'</div></td>'+
+      return '<tr><td><span class="mono">'+esc(r.t.refNo)+'</span><div class="tiny faint">'+esc(itemsSummary(r.t))+' · from '+fmtDate(r.start)+'</div></td>'+
         '<td style="text-align:right">'+(r.until ? '<span class="tiny mono muted">'+fmtDate(r.until)+'</span> ' : '')+warrantyPill(r)+'</td></tr>';
     }).join("")+
     (reqs.length ? '<tr><td colspan="2" class="tiny muted">'+reqs.length+' service request'+(reqs.length>1?'s':'')+(reqs.filter(function(r){ return r.status!=="done"; }).length ? ', '+reqs.filter(function(r){ return r.status!=="done"; }).length+' open' : '')+'</td></tr>' : '')+
@@ -3678,32 +3701,30 @@ function addMonths(iso, months){
   var last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day, last));
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 }
-/* An item's own warranty, or the company's (a base and cover follow the base). */
-function warrantyMonthsOf(d){
-  if(d.kind==="service") return null;
-  var item = d.kind==="combo" ? baseById(d.baseId) : productById(d.productId);
-  var own = item && item.warrantyMonths!=null && item.warrantyMonths!=="" ? num(item.warrantyMonths) : null;
-  return own!=null ? own : num(state.settings.warrantyMonths);
+/* The warranty belongs to the offer, once the client has agreed to it: its own months
+   (or the company's), counted from the day it was agreed (or a date set on the offer). */
+function txWarranty(t){
+  var months = t.warrantyMonths!=null && t.warrantyMonths!=="" ? num(t.warrantyMonths) : num(state.settings.warrantyMonths);
+  var start = t.warrantyStart || t.agreementDate || t.invoiceDate || txDocDate(t);
+  var until = months && start ? addMonths(start, months) : null;
+  var left = until ? -daysSince(until) : null;
+  return {t:t, months:months, start:start, until:until, left:left, own:t.warrantyMonths!=null || !!t.warrantyStart,
+    state: !months ? "none" : (left<0 ? "out" : (left<=92 ? "soon" : "in"))};
 }
-/* Every delivery that went out, with its client, how many came back, and its warranty. */
+/* Every agreed offer and sales order (the newest version of each), newest first. */
 function warrantyRows(){
-  var back={};
-  (state.deliveries||[]).forEach(function(d){ if(d.type==="return" && d.lineId) back[d.lineId]=(back[d.lineId]||0)+num(d.qty); });
-  var rows=[];
-  (state.deliveries||[]).forEach(function(d){
-    if(d.type==="return" || d.kind==="service") return;
-    var t=byId(state.transactions, d.transactionId); if(!t) return;
-    var months=warrantyMonthsOf(d);
-    var until = months ? addMonths(d.date, months) : null;
-    var left = until ? -daysSince(until) : null;
-    rows.push({d:d, t:t, months:months, until:until, left:left, returned:back[d.lineId]||0,
-      state: !months ? "none" : (left<0 ? "out" : (left<=92 ? "soon" : "in"))});
+  return sortBy(state.transactions.filter(function(t){ return isAgreed(t) && !isSuperseded(t); }).map(txWarranty), function(r){ return r.start||""; }, true);
+}
+function itemsSummary(t){
+  /* One entry per item, however many colour lines it was split into. */
+  var by={}, lines=[];
+  (t.lineItems||[]).forEach(function(li){
+    if(li.kind==="service" || num(li.qty)<=0) return;
+    if(!by[li.name]){ by[li.name]={name:li.name, qty:0}; lines.push(by[li.name]); }
+    by[li.name].qty+=num(li.qty);
   });
-  rows=sortBy(rows, function(r){ return r.d.date||""; }, true);
-  /* What came back is told once per line, on its latest delivery. */
-  var told={};
-  rows.forEach(function(r){ var k=r.d.lineId; if(!k) return; if(told[k]) r.returned=0; told[k]=true; });
-  return rows;
+  var txt=lines.slice(0,3).map(function(li){ return li.qty+" × "+li.name; }).join(", ");
+  return txt+(lines.length>3 ? " and "+(lines.length-3)+" more" : "");
 }
 function warrantyPill(r){
   if(r.state==="none") return '<span class="pill neutral">No warranty</span>';
@@ -3717,7 +3738,7 @@ function renderWarranty(){
   var open=reqs.filter(function(r){ return r.status!=="done"; });
   $("wr-figs").innerHTML=
     figure("Open service requests", String(open.length))+
-    figure("Items under warranty", String(sum(rows.filter(function(r){ return r.state==="in" || r.state==="soon"; }), function(r){ return num(r.d.qty)-r.returned; }))) +
+    figure("Offers under warranty", String(rows.filter(function(r){ return r.state==="in" || r.state==="soon"; }).length)) +
     figure("Warranty ends within 3 months", String(rows.filter(function(r){ return r.state==="soon"; }).length));
   /* Requests */
   var list=reqs.filter(function(r){ return srF==="all" || (srF==="active" ? r.status!=="done" : r.status===srF); });
@@ -3740,23 +3761,23 @@ function renderWarranty(){
   var shown=rows.filter(function(r){
     if(st==="in" ? !(r.state==="in" || r.state==="soon") : (st && r.state!==st)) return false;
     var c=clientById(r.t.clientId);
-    return matchesQ(q, [r.t.clientName, c && c.phone, c && c.email, r.t.refNo, r.d.name, r.t.site]);
+    return matchesQ(q, [r.t.clientName, c && c.phone, c && c.email, r.t.refNo, r.t.site, itemsSummary(r.t)].concat((r.t.lineItems||[]).map(function(li){ return li.name; })));
   });
   $("wr-count").textContent = q || st ? shown.length+" of "+rows.length : "";
   var page=pageOf("warranty", shown);
   $("wr-body").innerHTML = page.length ? page.map(function(r){
     var c=clientById(r.t.clientId);
-    return '<tr><td class="strong">'+esc(r.t.clientName||"")+(c && c.phone ? '<div class="tiny faint mono">'+esc(c.phone)+'</div>' : '')+'</td>'+
-      '<td>'+esc(r.d.name||"")+'<div class="tiny faint mono">'+esc(r.t.refNo)+'</div></td>'+
-      '<td class="num">'+num(r.d.qty)+(r.returned ? '<div class="tiny faint">'+r.returned+' returned</div>' : '')+'</td>'+
-      '<td class="mono tiny">'+fmtDate(r.d.date)+'</td>'+
+    return '<tr class="clickable" data-wt="'+r.t.id+'"><td class="strong">'+esc(r.t.clientName||"")+(c && c.phone ? '<div class="tiny faint mono">'+esc(c.phone)+'</div>' : '')+'</td>'+
+      '<td><span class="mono">'+esc(r.t.refNo)+'</span>'+(r.t.site ? ' <span class="tiny faint">· '+esc(r.t.site)+'</span>' : '')+'<div class="tiny muted">'+esc(itemsSummary(r.t))+'</div></td>'+
+      '<td class="mono tiny">'+fmtDate(r.start)+'<div class="faint">'+(r.months ? r.months+' months' : 'no warranty')+'</div></td>'+
       '<td>'+(r.until ? '<span class="mono tiny">'+fmtDate(r.until)+'</span> ' : '')+warrantyPill(r)+'</td>'+
-      '<td style="text-align:right">'+(can("service",2) ? '<button class="btn sm" type="button" data-wr="'+r.d.id+'">Service request</button>' : '')+'</td></tr>';
-  }).join("") : emptyRow(6, rows.length ? "Nothing matches the search." : "Nothing has been delivered yet.");
-  $("wr-body").querySelectorAll("[data-wr]").forEach(function(b){
-    b.addEventListener("click", function(){
-      var r=rows.filter(function(x){ return x.d.id===b.dataset.wr; })[0];
-      editServiceRequest(null, {clientId:r.t.clientId, deliveryId:r.d.id});
+      '<td style="text-align:right">'+(can("service",2) ? '<button class="btn sm" type="button" data-wr="'+r.t.id+'">Service request</button>' : '')+'</td></tr>';
+  }).join("") : emptyRow(5, rows.length ? "Nothing matches the search." : "No agreed offers yet.");
+  $("wr-body").querySelectorAll("[data-wt]").forEach(function(tr){
+    tr.addEventListener("click", function(e){
+      var t=byId(state.transactions, tr.dataset.wt);
+      if(e.target.closest("[data-wr]")) return editServiceRequest(null, {clientId:t.clientId, transactionId:t.id});
+      if(can("sales")){ setView("sales"); openTx(t.id); }
     });
   });
 }
@@ -3765,19 +3786,26 @@ $("wr-state").addEventListener("change", function(){ invPage.warranty=1; renderW
 wireSegmented("sr-filter", function(v){ srF=v; renderWarranty(); });
 /* A service request: the client, the delivered item (which says if it is covered), the problem and how it ended. */
 function editServiceRequest(r, preset){
-  var isNew=!r, d=r || Object.assign({clientId:"", deliveryId:"", itemName:"", issue:"", status:"open", inWarranty:null, technician:"", resolution:"", openedOn:todayISO()}, preset||{});
+  var isNew=!r, d=r || Object.assign({clientId:"", transactionId:"", itemName:"", issue:"", status:"open", inWarranty:null, technician:"", resolution:"", openedOn:todayISO()}, preset||{});
   var clients=[{value:"", label:"Choose the client"}].concat(sortBy(state.clients, function(c){ return (c.name||"").toLowerCase(); }).map(function(c){ return {value:c.id, label:c.name}; }));
-  var itemsFor=function(cid){
-    return [{value:"", label:"Not one of the delivered items (type it below)"}].concat(warrantyRows().filter(function(x){ return x.t.clientId===cid; }).map(function(x){
-      return {value:x.d.id, label:x.d.name+" · "+x.t.refNo+" · delivered "+fmtDate(x.d.date)+" · "+(x.state==="none" ? "no warranty" : (x.state==="out" ? "warranty ended "+fmtDate(x.until) : "covered until "+fmtDate(x.until)))};
+  var offersFor=function(cid){
+    return [{value:"", label:"Not linked to an offer"}].concat(warrantyRows().filter(function(x){ return x.t.clientId===cid; }).map(function(x){
+      return {value:x.t.id, label:x.t.refNo+(x.t.site ? " · "+x.t.site : "")+" · "+(x.state==="none" ? "no warranty" : (x.state==="out" ? "warranty ended "+fmtDate(x.until) : "covered until "+fmtDate(x.until)))};
     }));
+  };
+  /* The offer's items, offered as you type the item. */
+  var itemList=function(){
+    var t=byId(state.transactions, val("sr-offer")), seen={};
+    return '<datalist id="sr-items">'+(t ? (t.lineItems||[]).filter(function(li){ if(li.kind==="service" || seen[li.name]) return false; seen[li.name]=1; return true; })
+      .map(function(li){ return '<option value="'+esc(li.name)+'">'; }).join("") : "")+'</datalist>';
   };
   openForm(isNew ? "New service request" : "Service request", [
     {fields:[{id:"sr-client", label:"Client", type:"select", options:clients, value:d.clientId||""},
              {id:"sr-opened", label:"Opened", type:"date", value:d.openedOn||todayISO()}]},
-    {fields:[{id:"sr-item", label:"Which item", type:"select", options:itemsFor(d.clientId), value:d.deliveryId||""}]},
-    {fields:[{id:"sr-name", label:"Item (if not in the list)", value:d.deliveryId ? "" : (d.itemName||"")}]},
+    {fields:[{id:"sr-offer", label:"Which offer", type:"select", options:offersFor(d.clientId), value:d.transactionId||""}]},
     {html:'<p class="tiny" id="sr-cover" style="margin:-4px 0 4px"></p>'},
+    {fields:[{id:"sr-name", label:"Which item", value:d.itemName||"", placeholder:"e.g. 2 gang lighting switch"}]},
+    {html:'<div id="sr-items-wrap"></div>'},
     {fields:[{id:"sr-issue", label:"The problem", type:"textarea", value:d.issue||""}]},
     {fields:[{id:"sr-status", label:"Status", type:"select", value:d.status, options:[{value:"open",label:"New"},{value:"in_progress",label:"In progress"},{value:"done",label:"Done"}]},
              {id:"sr-warranty", label:"Under warranty", type:"select", value:d.inWarranty===true ? "1" : (d.inWarranty===false ? "0" : ""), options:[{value:"",label:"—"},{value:"1",label:"Yes — covered"},{value:"0",label:"No — the client pays"}]},
@@ -3786,25 +3814,25 @@ function editServiceRequest(r, preset){
   ], function(){
     if(!val("sr-client")){ toast("Choose the client", true); return false; }
     if(!val("sr-issue")){ toast("Say what the problem is", true); return false; }
-    var data={clientId:Number(val("sr-client")), deliveryId:val("sr-item") ? Number(val("sr-item")) : null, itemName:val("sr-name")||null,
+    var data={clientId:Number(val("sr-client")), transactionId:val("sr-offer") ? Number(val("sr-offer")) : null, deliveryId:null, itemName:val("sr-name")||null,
       issue:val("sr-issue"), status:val("sr-status"), inWarranty:val("sr-warranty")==="" ? null : val("sr-warranty")==="1",
       technician:val("sr-tech")||null, resolution:val("sr-resolution")||null, openedOn:val("sr-opened")||todayISO()};
     send(isNew ? "POST" : "PUT", "service_requests"+(isNew ? "" : "/"+r.id), data, function(){
       if(state.view!=="warranty") setView("warranty");
     }, isNew ? "Service request opened" : (data.status==="done" ? "Service request done" : "Service request saved"));
   }, isNew ? null : function(){ remove("service_requests", r.id, "this service request"); });
-  /* Choosing the item says whether it is covered, and fills in Under warranty. */
+  /* Choosing the offer says whether it is covered, and fills in Under warranty. */
   var showCover=function(fill){
-    var row=warrantyRows().filter(function(x){ return x.d.id===val("sr-item"); })[0];
-    $("sr-name").closest(".field").hidden = !!row;
-    $("sr-cover").innerHTML = row ? warrantyPill(row)+' <span class="muted">'+(row.state==="none" ? "This item has no warranty." : (row.state==="out" ? "Warranty ended on "+fmtDate(row.until)+"." : "Covered until "+fmtDate(row.until)+"."))+'</span>' : "";
+    var t=byId(state.transactions, val("sr-offer")), row=t ? txWarranty(t) : null;
+    $("sr-cover").innerHTML = row ? warrantyPill(row)+' <span class="muted">'+(row.state==="none" ? "This offer has no warranty." : (row.state==="out" ? "Warranty ended on "+fmtDate(row.until)+"." : "Covered until "+fmtDate(row.until)+"."))+'</span>' : "";
     if(fill && row) $("sr-warranty").value = (row.state==="in" || row.state==="soon") ? "1" : "0";
+    $("sr-items-wrap").innerHTML=itemList(); $("sr-name").setAttribute("list","sr-items");
   };
   $("sr-client").addEventListener("change", function(){
-    $("sr-item").innerHTML=itemsFor(val("sr-client")).map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("");
+    $("sr-offer").innerHTML=offersFor(val("sr-client")).map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("");
     showCover(true);
   });
-  $("sr-item").addEventListener("change", function(){ showCover(true); });
+  $("sr-offer").addEventListener("change", function(){ showCover(true); });
   showCover(isNew);
 }
 
