@@ -558,3 +558,4 @@ tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 #doc .d-warranty > div + div{border-left:1px solid #1E1F20}
 #doc .d-warranty span{font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#6C6D6F}
 #doc .d-warranty b{font-size:18px; font-weight:600}
+#doc .d-cert-mark{width:128px; height:auto; display:block; margin-bottom:6px}

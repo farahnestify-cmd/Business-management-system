@@ -2312,7 +2312,9 @@ function openDocIn(t, kind, updated){
 
   var sheet =
     '<div class="d-top">'+
-      '<div class="d-mark">'+(s.logo ? '<img class="d-logo-big" src="'+esc(s.logo)+'" alt="'+esc(s.name||"")+'">' : '<b>'+esc(s.name||"nestify")+'</b>')+
+      /* The certificate carries the registered nestify wordmark. */
+      '<div class="d-mark">'+(isWarranty ? '<img class="d-cert-mark" src="'+BASE+'/assets/img/nestify-mark.svg" alt="nestify">'
+        : (s.logo ? '<img class="d-logo-big" src="'+esc(s.logo)+'" alt="'+esc(s.name||"")+'">' : '<b>'+esc(s.name||"nestify")+'</b>'))+
         '<span>'+esc(s.tagline||"")+'</span></div>'+
       '<div class="d-kind"><div class="k">'+esc(updated ? "Updated quotation" : kind)+'</div><div class="r">'+esc(refMap[kind])+'</div>'+
         '<div class="dt">'+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
