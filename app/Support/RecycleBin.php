@@ -20,6 +20,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
+use App\Models\ServiceRequest;
 use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
@@ -44,6 +45,7 @@ class RecycleBin
         'service' => [Service::class, 'Service'],
         'offer_set' => [OfferSet::class, 'Offer set'],
         'project' => [Project::class, 'Project'],
+        'service_request' => [ServiceRequest::class, 'Service request'],
         'price_tier' => [PriceTier::class, 'Price tier'],
         'cover_type' => [CoverType::class, 'Cover type'],
         'product_category' => [ProductCategory::class, 'Product category'],
@@ -186,7 +188,7 @@ class RecycleBin
     {
         $parents = [
             'supplier_id' => 'suppliers', 'employee_id' => 'employees', 'linked_product_id' => 'products',
-            'po_id' => 'purchase_orders', 'client_id' => 'clients',
+            'po_id' => 'purchase_orders', 'client_id' => 'clients', 'delivery_id' => 'deliveries', 'project_id' => 'projects',
         ];
         foreach ($parents as $col => $table) {
             if (! empty($row[$col]) && ! DB::table($table)->where('id', $row[$col])->exists()) {

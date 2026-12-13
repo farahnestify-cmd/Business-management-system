@@ -29,6 +29,7 @@ class SettingsController extends Controller
             'introText' => 'nullable|string|max:5000',
             'offerNotes' => 'nullable|string|max:5000',
             'coverNote' => 'nullable|string|max:255',
+            'warrantyMonths' => 'nullable|integer|min:0|max:240',
         ]);
 
         $s = CompanySetting::current();
@@ -50,6 +51,7 @@ class SettingsController extends Controller
             'intro_text' => $data['introText'] ?? null,
             'offer_notes' => $data['offerNotes'] ?? null,
             'cover_note' => $data['coverNote'] ?? null,
+            'warranty_months' => $data['warrantyMonths'] ?? $s->warranty_months ?? 36,
         ])->save();
 
         return response()->json($s->toApi());

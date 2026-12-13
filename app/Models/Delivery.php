@@ -29,6 +29,7 @@ class Delivery extends Model
         return [
             'id' => self::sid($this->id),
             'transactionId' => self::sid($this->transaction_id),
+            'lineId' => self::sid($this->transaction_item_id),
             'name' => (string) $li?->name,
             'kind' => $li?->kind,
             'productId' => self::sid($li?->product_id),

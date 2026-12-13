@@ -21,6 +21,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\PurchaseOrder;
 use App\Models\Service;
+use App\Models\ServiceRequest;
 use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
@@ -80,13 +81,14 @@ class BootstrapController extends Controller
             'covers' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Cover::orderBy('position')->orderBy('line')->orderBy('name')->get()) : [],
             'categories' => $api(ProductCategory::orderBy('name')->get()),
             'transactions' => $deals,
+            'serviceRequests' => $see('service') ? $api(ServiceRequest::with('creator')->orderByDesc('opened_on')->orderByDesc('id')->get()) : [],
             'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),
             'sets' => $see('sales', 'inventory') ? $api(OfferSet::orderBy('name')->get()) : [],
             'tiers' => $api(PriceTier::orderBy('name')->get()),
             'coverTypes' => $api(CoverType::orderBy('code')->get()),
             'currencies' => $api(Currency::orderBy('code')->get()),
-            'deliveries' => $see('sales', 'inventory') ? $api(Delivery::with(['line', 'user'])
+            'deliveries' => $see('sales', 'inventory', 'service') ? $api(Delivery::with(['line', 'user'])
                 ->when($user->regionFor('sales'), fn ($q, $r) => $q->whereHas('line.transaction', fn ($t) => $t->where('region', $r)))
                 ->orderByDesc('delivered_on')->orderByDesc('id')->get()) : [],
             'expenses' => $see('money', 'reports') ? $api(Expense::orderByDesc('date')->orderByDesc('id')->get()) : [],

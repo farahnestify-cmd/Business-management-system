@@ -18,6 +18,7 @@ class Permissions
         'sales' => ['Offers and deals', [0, 1, 2]],
         'projects' => ['Projects', [0, 1, 2]],
         'contacts' => ['Contacts', [0, 1, 2]],
+        'service' => ['Warranty and service requests', [0, 1, 2]],
         'inventory' => ['Stock and catalogue', [0, 1, 2]],
         'purchasing' => ['Purchase orders and suppliers', [0, 1, 2]],
         'money' => ['Money (expenses, payments, profit)', [0, 1, 2]],
@@ -33,9 +34,9 @@ class Permissions
     public const REGIONS = ['West Bank', '48 Region'];
 
     public const PRESETS = [
-        'admin' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'inventory' => 2, 'purchasing' => 0, 'money' => 0,
+        'admin' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'service' => 2, 'inventory' => 2, 'purchasing' => 0, 'money' => 0,
             'reports' => 0, 'team' => 0, 'settings' => 2, 'costs' => 0],
-        'staff' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'inventory' => 1, 'purchasing' => 0, 'money' => 0,
+        'staff' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'service' => 2, 'inventory' => 1, 'purchasing' => 0, 'money' => 0,
             'reports' => 0, 'team' => 0, 'settings' => 0, 'costs' => 0],
     ];
 

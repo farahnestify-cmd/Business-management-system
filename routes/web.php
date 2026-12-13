@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PurchaseOrderController;
 use App\Http\Controllers\Api\RecordController;
 use App\Http\Controllers\Api\SalesController;
+use App\Http\Controllers\Api\ServiceRequestController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\AppController;
 use App\Http\Controllers\AuthController;
@@ -48,6 +49,11 @@ Route::middleware('auth')->group(function () {
             Route::post('offer_sets', [OfferSetController::class, 'store']);
             Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
             Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);
+        });
+        Route::middleware('perm:service,2')->group(function () {
+            Route::post('service_requests', [ServiceRequestController::class, 'store']);
+            Route::put('service_requests/{serviceRequest}', [ServiceRequestController::class, 'update']);
+            Route::delete('service_requests/{serviceRequest}', [ServiceRequestController::class, 'destroy']);
         });
         Route::middleware('perm:projects,2')->group(function () {
             Route::post('transactions/{transaction}/project', [ProjectController::class, 'linkOffer']);

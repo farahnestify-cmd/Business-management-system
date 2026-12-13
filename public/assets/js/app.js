@@ -6,7 +6,7 @@
    ============================================================ */
 var DEFAULTS = {
   name:"nestify", tagline:"where your home gets a brain.", phone:"", email:"", website:"", address:"",
-  vatPct:0, validityDays:14, overdueDays:14, staleDays:21, varianceFlag:15,
+  vatPct:0, validityDays:14, overdueDays:14, staleDays:21, varianceFlag:15, warrantyMonths:36,
   termsQuotation:"All prices in USD. This quotation is valid for {validity} days from the date above. A down payment confirms the order and reserves the stock listed.",
   termsAgreement:"This agreement confirms the scope and prices listed above. The balance falls due on delivery unless a date is stated. Nestify remains the owner of the goods until payment is received in full.",
   termsInvoice:"Payment due on receipt. Please quote the reference number above with your transfer."
@@ -430,7 +430,7 @@ function api(method, path, body){
 function reload(){
   if(loading) return loading;
   loading = api("GET", "bootstrap").then(function(d){
-    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories"].forEach(function(k){
+    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories","serviceRequests"].forEach(function(k){
       state[k] = d[k] || [];
     });
     state.user = d.user;
@@ -545,7 +545,7 @@ function applyRole(){
 function viewAllowed(name){ return !!VIEWS[name] && allowed(VIEWS[name].need); }
 /* Where the system opens: the first page this account may see. */
 function homeView(){
-  var order=["today","sales","projects","inventory","contacts","money","reports","team"];
+  var order=["today","sales","projects","inventory","contacts","warranty","money","reports","team"];
   for(var i=0;i<order.length;i++){ if(!state.user || viewAllowed(order[i])) return order[i]; }
   return "settings";
 }
@@ -559,6 +559,7 @@ var VIEWS = {
   sales:{title:"Sales", need:"sales", action:{label:"New offer", need:"sales:2", fn:openComposer}},
   inventory:{title:"Inventory", need:"inventory", action:{label:"Add product", fn:function(){ editStock("product", null); }}},
   projects:{title:"Projects", need:"projects", action:{label:"Add project", need:"projects:2", fn:function(){ editProject(null); }}},
+  warranty:{title:"Warranty", need:"service", action:{label:"New service request", need:"service:2", fn:function(){ editServiceRequest(null); }}},
   contacts:{title:"Contacts", need:"contacts", action:{label:"Add contact", need:"contacts:2", fn:function(){ editClient(null); }}},
   money:{title:"Money", need:"money", action:{label:"Add expense", need:"money:2", fn:function(){ editExpense(null); }}},
   team:{title:"Team", need:"team", action:{label:"Add person", need:"team:2", fn:function(){ editEmployee(null); }}},
@@ -873,6 +874,7 @@ function render(){
   if(state.view==="inventory") renderInventory();
   if(state.view==="contacts") renderContacts();
   if(state.view==="projects") renderProjects();
+  if(state.view==="warranty") renderWarranty();
   if(state.view==="money") renderMoney();
   if(state.view==="team") renderTeam();
   if(state.view==="reports") renderReports();
@@ -913,6 +915,15 @@ function buildQueue(){
         detail:t.refNo+" · due "+fmtDate(m.dueDate)+" · "+late+" day"+(late>1?"s":"")+" late", value:inCur(t,m.amount),
         go:function(){ setView("sales"); openTx(t.id); }});
     });
+  });
+  /* Service requests left waiting. */
+  if(can("service")) (state.serviceRequests||[]).forEach(function(r){
+    var age=daysSince(r.openedOn);
+    if(r.status==="done" || age==null || age<2) return;
+    var c=clientById(r.clientId);
+    items.push({sev:"warn", area:"service", title:"Service request for "+(c ? c.name : "a client")+(r.status==="open" ? " is waiting" : " is still in progress"),
+      detail:(r.itemName ? r.itemName+" · " : "")+"opened "+age+" days ago"+(r.technician ? " · "+r.technician : ""),
+      go:function(){ setView("warranty"); editServiceRequest(r); }});
   });
   /* Cheques: to deposit when their day comes, and any that bounced while the money is still owed. */
   if(can("money")) allCheques().forEach(function(c){
@@ -1001,6 +1012,7 @@ var HOME_TILES=[
   {view:"projects", title:"Projects", sub:"The homes and buildings you fit"},
   {view:"inventory", title:"Inventory", sub:"Stock, purchase orders and suppliers"},
   {view:"contacts", title:"Contacts", sub:"Clients, dealers and partners"},
+  {view:"warranty", title:"Warranty", sub:"What is covered, and service requests"},
   {view:"money", title:"Money", sub:"Expenses, payments and profit"},
   {view:"reports", title:"Reports", sub:"The month at a glance"},
   {view:"team", title:"Team", sub:"People and salaries"},
@@ -1014,6 +1026,7 @@ function homeHint(view){
   if(view==="inventory"){ var low=q.filter(function(i){ return i.area==="inventory" && i.sev!=="info"; }).length; return low ? low+" to look at" : ""; }
   if(view==="contacts"){ var owing=state.clients.filter(function(c){ return clientStats(c).outstanding>0.004; }).length; return owing ? owing+" owe you" : ""; }
   if(view==="money"){ return "Collected in "+monthShort(thisMonth())+": "+money0(plForMonth(thisMonth()).collected); }
+  if(view==="warranty"){ var openSr=(state.serviceRequests||[]).filter(function(r){ return r.status!=="done"; }).length; return openSr ? openSr+" open request"+(openSr>1?"s":"") : ""; }
   if(view==="team"){ var n=(state.employees||[]).filter(function(e){ return e.active!==false; }).length; return n ? n+(n===1 ? " person" : " people") : ""; }
   return "";
 }
@@ -2581,7 +2594,7 @@ function editCategories(){
 
 /* ---------- Stock lists: ten to a page, in the order the owner arranges them ---------- */
 var PER_PAGE=10;
-var invPage={products:1, bases:1, covers:1};
+var invPage={products:1, bases:1, covers:1, warranty:1};
 var STOCK_LIST={products:"product", bases:"base", covers:"cover"};
 /* The rows of the page being shown; the page buttons go under the table. */
 function pageOf(key, rows){
@@ -2845,6 +2858,8 @@ function editStock(kind, item){
     costsVisible() ? {id:"f-cost", label:"What it costs you", type:"number", step:"0.01", value:itemCost(d)} : null,
     {id:"f-stock", label:"On hand", type:"number", step:"1", value:num(d.stockOnHand)},
     {id:"f-reorder", label:"Reorder at", type:"number", step:"1", value:num(d.reorderThreshold)}]});
+  if(kind!=="cover") groups.push({fields:[{id:"f-warranty", label:"Warranty (months) — empty for the usual "+num(state.settings.warrantyMonths)+", 0 for none", type:"number", step:"1",
+    value:d.warrantyMonths==null ? "" : d.warrantyMonths}]});
   if(costsVisible()) groups.push({note:"Cost drives every margin figure in the system. Leave it at zero and margins stay blank."});
   groups.push({heading:"Picture — printed in the Image column of offers"});
   groups.push({html:'<div class="brand-box" id="f-pic-box"></div><input type="file" id="f-pic-file" accept="image/png,image/jpeg,image/webp" hidden>'});
@@ -2905,6 +2920,7 @@ function editStock(kind, item){
       cost:costsVisible() ? valNum("f-cost") : undefined,
       stockOnHand:valNum("f-stock"), reorderThreshold:valNum("f-reorder")
     };
+    if(kind!=="cover") data.warrantyMonths = val("f-warranty")==="" ? null : valNum("f-warranty");
     if(kind==="cover"){
       data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish");
     } else {
@@ -3541,6 +3557,20 @@ function renderContacts(){
     r.addEventListener("click", function(){ openContact(r.dataset.c); });
   });
 }
+/* On a contact: what they have under warranty, and their service requests. */
+function contactWarrantyHtml(c){
+  if(!can("service")) return "";
+  var rows=warrantyRows().filter(function(r){ return r.t.clientId===c.id; });
+  var reqs=(state.serviceRequests||[]).filter(function(r){ return r.clientId===c.id; });
+  if(!rows.length && !reqs.length) return "";
+  return '<div class="section"><p class="eyebrow">Warranty</p><div class="panel"><div class="table-wrap"><table><tbody>'+
+    rows.map(function(r){
+      return '<tr><td>'+esc(r.d.name)+'<div class="tiny faint mono">'+esc(r.t.refNo)+' · '+num(r.d.qty)+' delivered '+fmtDate(r.d.date)+'</div></td>'+
+        '<td style="text-align:right">'+(r.until ? '<span class="tiny mono muted">'+fmtDate(r.until)+'</span> ' : '')+warrantyPill(r)+'</td></tr>';
+    }).join("")+
+    (reqs.length ? '<tr><td colspan="2" class="tiny muted">'+reqs.length+' service request'+(reqs.length>1?'s':'')+(reqs.filter(function(r){ return r.status!=="done"; }).length ? ', '+reqs.filter(function(r){ return r.status!=="done"; }).length+' open' : '')+'</td></tr>' : '')+
+  '</tbody></table></div></div></div>';
+}
 function dealTable(title, rows, none){
   return '<div class="section"><p class="eyebrow">'+esc(title)+' <span class="faint">· '+rows.length+'</span></p><div class="panel"><div class="table-wrap"><table>'+
     '<thead><tr><th>Reference</th><th>Stage</th><th>Date</th><th class="num">Total</th><th class="num">Balance</th></tr></thead><tbody>'+
@@ -3595,10 +3625,14 @@ function openContact(id){
     '</div>'+
     '<div style="display:flex; gap:8px; flex-wrap:wrap"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
       '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button>'+
-      '<button class="btn sm" type="button" id="c-order">New sales order</button></div>';
+      '<button class="btn sm" type="button" id="c-order">New sales order</button>'+
+      '<button class="btn sm" type="button" id="c-service">New service request</button></div>'+
+    contactWarrantyHtml(c);
   openDrawer(c.name, html);
   if(!can("contacts",2)) dropEls("drawer-body", "#c-edit");
   if(!can("sales",2)) dropEls("drawer-body", "#c-offer, #c-order");
+  if(!can("service",2)) dropEls("drawer-body", "#c-service");
+  if($("c-service")) $("c-service").addEventListener("click", function(){ closeDrawer(); editServiceRequest(null, {clientId:c.id}); });
   if($("c-order")) $("c-order").addEventListener("click", function(){ closeDrawer(); setView("sales"); openSalesOrder(c); });
   $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
     r.addEventListener("click", function(){ if(!can("sales")) return; closeDrawer(); setView("sales"); openTx(r.dataset.t); });
@@ -3632,6 +3666,146 @@ function editClient(c){
       tierId:val("c-tier")?Number(val("c-tier")):null, discountPct:valNum("c-disc")/100, phone:val("c-phone"), email:val("c-email"), notes:val("c-notes")},
       function(){ toast("Contact saved"); });
   }, isNew ? null : function(){ remove("clients", c.id, c.name); });
+}
+
+/* ============================================================
+   WARRANTY: what each client received, until when it is covered,
+   and the service requests they open
+   ============================================================ */
+function addMonths(iso, months){
+  var d=parseISO(iso); if(!d) return null;
+  var day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+months);
+  var last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day, last));
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+/* An item's own warranty, or the company's (a base and cover follow the base). */
+function warrantyMonthsOf(d){
+  if(d.kind==="service") return null;
+  var item = d.kind==="combo" ? baseById(d.baseId) : productById(d.productId);
+  var own = item && item.warrantyMonths!=null && item.warrantyMonths!=="" ? num(item.warrantyMonths) : null;
+  return own!=null ? own : num(state.settings.warrantyMonths);
+}
+/* Every delivery that went out, with its client, how many came back, and its warranty. */
+function warrantyRows(){
+  var back={};
+  (state.deliveries||[]).forEach(function(d){ if(d.type==="return" && d.lineId) back[d.lineId]=(back[d.lineId]||0)+num(d.qty); });
+  var rows=[];
+  (state.deliveries||[]).forEach(function(d){
+    if(d.type==="return" || d.kind==="service") return;
+    var t=byId(state.transactions, d.transactionId); if(!t) return;
+    var months=warrantyMonthsOf(d);
+    var until = months ? addMonths(d.date, months) : null;
+    var left = until ? -daysSince(until) : null;
+    rows.push({d:d, t:t, months:months, until:until, left:left, returned:back[d.lineId]||0,
+      state: !months ? "none" : (left<0 ? "out" : (left<=92 ? "soon" : "in"))});
+  });
+  rows=sortBy(rows, function(r){ return r.d.date||""; }, true);
+  /* What came back is told once per line, on its latest delivery. */
+  var told={};
+  rows.forEach(function(r){ var k=r.d.lineId; if(!k) return; if(told[k]) r.returned=0; told[k]=true; });
+  return rows;
+}
+function warrantyPill(r){
+  if(r.state==="none") return '<span class="pill neutral">No warranty</span>';
+  if(r.state==="out") return '<span class="pill bad">Ended</span>';
+  var m=Math.floor(r.left/30.4);
+  return '<span class="pill '+(r.state==="soon"?"warn":"good")+'">'+(m>=1 ? m+" month"+(m>1?"s":"")+" left" : r.left+" day"+(r.left===1?"":"s")+" left")+'</span>';
+}
+var srF="active";
+function renderWarranty(){
+  var reqs=state.serviceRequests||[], rows=warrantyRows();
+  var open=reqs.filter(function(r){ return r.status!=="done"; });
+  $("wr-figs").innerHTML=
+    figure("Open service requests", String(open.length))+
+    figure("Items under warranty", String(sum(rows.filter(function(r){ return r.state==="in" || r.state==="soon"; }), function(r){ return num(r.d.qty)-r.returned; }))) +
+    figure("Warranty ends within 3 months", String(rows.filter(function(r){ return r.state==="soon"; }).length));
+  /* Requests */
+  var list=reqs.filter(function(r){ return srF==="all" || (srF==="active" ? r.status!=="done" : r.status===srF); });
+  var SR={open:["New","warn"], in_progress:["In progress","info"], done:["Done","good"]};
+  $("sr-body").innerHTML = list.length ? list.map(function(r){
+    var c=clientById(r.clientId), t=byId(state.transactions, r.transactionId);
+    var age=daysSince(r.openedOn);
+    return '<tr class="clickable" data-sr="'+r.id+'"><td class="mono">'+fmtDate(r.openedOn)+(r.status!=="done" && age>0 ? '<div class="tiny faint">'+age+' day'+(age>1?'s':'')+' ago</div>' : '')+'</td>'+
+      '<td class="strong">'+esc(c ? c.name : "—")+(t ? '<div class="tiny faint mono">'+esc(t.refNo)+'</div>' : '')+'</td>'+
+      '<td>'+esc(r.itemName||"—")+'</td>'+
+      '<td class="tiny" style="max-width:300px">'+esc(r.issue.length>110 ? r.issue.slice(0,110)+"…" : r.issue)+(r.technician ? '<div class="faint">'+esc(r.technician)+'</div>' : '')+'</td>'+
+      '<td>'+(r.inWarranty===true ? '<span class="pill good">Covered</span>' : (r.inWarranty===false ? '<span class="pill neutral">Not covered</span>' : '<span class="faint">—</span>'))+'</td>'+
+      '<td><span class="pill '+SR[r.status][1]+'">'+SR[r.status][0]+'</span>'+(r.closedOn ? '<div class="tiny faint">'+fmtDate(r.closedOn)+'</div>' : '')+'</td></tr>';
+  }).join("") : emptyRow(6, srF==="active" ? "No open service requests." : "Nothing here.");
+  $("sr-body").querySelectorAll("[data-sr]").forEach(function(tr){
+    tr.addEventListener("click", function(){ editServiceRequest(byId(reqs, tr.dataset.sr)); });
+  });
+  /* Warranty check */
+  var q=val("wr-q"), st=$("wr-state").value;
+  var shown=rows.filter(function(r){
+    if(st==="in" ? !(r.state==="in" || r.state==="soon") : (st && r.state!==st)) return false;
+    var c=clientById(r.t.clientId);
+    return matchesQ(q, [r.t.clientName, c && c.phone, c && c.email, r.t.refNo, r.d.name, r.t.site]);
+  });
+  $("wr-count").textContent = q || st ? shown.length+" of "+rows.length : "";
+  var page=pageOf("warranty", shown);
+  $("wr-body").innerHTML = page.length ? page.map(function(r){
+    var c=clientById(r.t.clientId);
+    return '<tr><td class="strong">'+esc(r.t.clientName||"")+(c && c.phone ? '<div class="tiny faint mono">'+esc(c.phone)+'</div>' : '')+'</td>'+
+      '<td>'+esc(r.d.name||"")+'<div class="tiny faint mono">'+esc(r.t.refNo)+'</div></td>'+
+      '<td class="num">'+num(r.d.qty)+(r.returned ? '<div class="tiny faint">'+r.returned+' returned</div>' : '')+'</td>'+
+      '<td class="mono tiny">'+fmtDate(r.d.date)+'</td>'+
+      '<td>'+(r.until ? '<span class="mono tiny">'+fmtDate(r.until)+'</span> ' : '')+warrantyPill(r)+'</td>'+
+      '<td style="text-align:right">'+(can("service",2) ? '<button class="btn sm" type="button" data-wr="'+r.d.id+'">Service request</button>' : '')+'</td></tr>';
+  }).join("") : emptyRow(6, rows.length ? "Nothing matches the search." : "Nothing has been delivered yet.");
+  $("wr-body").querySelectorAll("[data-wr]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var r=rows.filter(function(x){ return x.d.id===b.dataset.wr; })[0];
+      editServiceRequest(null, {clientId:r.t.clientId, deliveryId:r.d.id});
+    });
+  });
+}
+$("wr-q").addEventListener("input", function(){ invPage.warranty=1; renderWarranty(); });
+$("wr-state").addEventListener("change", function(){ invPage.warranty=1; renderWarranty(); });
+wireSegmented("sr-filter", function(v){ srF=v; renderWarranty(); });
+/* A service request: the client, the delivered item (which says if it is covered), the problem and how it ended. */
+function editServiceRequest(r, preset){
+  var isNew=!r, d=r || Object.assign({clientId:"", deliveryId:"", itemName:"", issue:"", status:"open", inWarranty:null, technician:"", resolution:"", openedOn:todayISO()}, preset||{});
+  var clients=[{value:"", label:"Choose the client"}].concat(sortBy(state.clients, function(c){ return (c.name||"").toLowerCase(); }).map(function(c){ return {value:c.id, label:c.name}; }));
+  var itemsFor=function(cid){
+    return [{value:"", label:"Not one of the delivered items (type it below)"}].concat(warrantyRows().filter(function(x){ return x.t.clientId===cid; }).map(function(x){
+      return {value:x.d.id, label:x.d.name+" · "+x.t.refNo+" · delivered "+fmtDate(x.d.date)+" · "+(x.state==="none" ? "no warranty" : (x.state==="out" ? "warranty ended "+fmtDate(x.until) : "covered until "+fmtDate(x.until)))};
+    }));
+  };
+  openForm(isNew ? "New service request" : "Service request", [
+    {fields:[{id:"sr-client", label:"Client", type:"select", options:clients, value:d.clientId||""},
+             {id:"sr-opened", label:"Opened", type:"date", value:d.openedOn||todayISO()}]},
+    {fields:[{id:"sr-item", label:"Which item", type:"select", options:itemsFor(d.clientId), value:d.deliveryId||""}]},
+    {fields:[{id:"sr-name", label:"Item (if not in the list)", value:d.deliveryId ? "" : (d.itemName||"")}]},
+    {html:'<p class="tiny" id="sr-cover" style="margin:-4px 0 4px"></p>'},
+    {fields:[{id:"sr-issue", label:"The problem", type:"textarea", value:d.issue||""}]},
+    {fields:[{id:"sr-status", label:"Status", type:"select", value:d.status, options:[{value:"open",label:"New"},{value:"in_progress",label:"In progress"},{value:"done",label:"Done"}]},
+             {id:"sr-warranty", label:"Under warranty", type:"select", value:d.inWarranty===true ? "1" : (d.inWarranty===false ? "0" : ""), options:[{value:"",label:"—"},{value:"1",label:"Yes — covered"},{value:"0",label:"No — the client pays"}]},
+             {id:"sr-tech", label:"Technician", value:d.technician||""}]},
+    {fields:[{id:"sr-resolution", label:"What was done", type:"textarea", value:d.resolution||""}]}
+  ], function(){
+    if(!val("sr-client")){ toast("Choose the client", true); return false; }
+    if(!val("sr-issue")){ toast("Say what the problem is", true); return false; }
+    var data={clientId:Number(val("sr-client")), deliveryId:val("sr-item") ? Number(val("sr-item")) : null, itemName:val("sr-name")||null,
+      issue:val("sr-issue"), status:val("sr-status"), inWarranty:val("sr-warranty")==="" ? null : val("sr-warranty")==="1",
+      technician:val("sr-tech")||null, resolution:val("sr-resolution")||null, openedOn:val("sr-opened")||todayISO()};
+    send(isNew ? "POST" : "PUT", "service_requests"+(isNew ? "" : "/"+r.id), data, function(){
+      if(state.view!=="warranty") setView("warranty");
+    }, isNew ? "Service request opened" : (data.status==="done" ? "Service request done" : "Service request saved"));
+  }, isNew ? null : function(){ remove("service_requests", r.id, "this service request"); });
+  /* Choosing the item says whether it is covered, and fills in Under warranty. */
+  var showCover=function(fill){
+    var row=warrantyRows().filter(function(x){ return x.d.id===val("sr-item"); })[0];
+    $("sr-name").closest(".field").hidden = !!row;
+    $("sr-cover").innerHTML = row ? warrantyPill(row)+' <span class="muted">'+(row.state==="none" ? "This item has no warranty." : (row.state==="out" ? "Warranty ended on "+fmtDate(row.until)+"." : "Covered until "+fmtDate(row.until)+"."))+'</span>' : "";
+    if(fill && row) $("sr-warranty").value = (row.state==="in" || row.state==="soon") ? "1" : "0";
+  };
+  $("sr-client").addEventListener("change", function(){
+    $("sr-item").innerHTML=itemsFor(val("sr-client")).map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("");
+    showCover(true);
+  });
+  $("sr-item").addEventListener("change", function(){ showCover(true); });
+  showCover(isNew);
 }
 
 /* ============================================================
@@ -4102,11 +4276,11 @@ function renderSettings(){
     "s-address":s.address,"s-vat":num(s.vatPct),"s-validity":num(s.validityDays),
     "s-terms-q":s.termsQuotation,"s-terms-a":s.termsAgreement,"s-terms-i":s.termsInvoice,
     "s-intro":s.introText,"s-bullets":s.offerNotes,"s-cover-note":s.coverNote,
-    "s-overdue":num(s.overdueDays),"s-stale":num(s.staleDays),"s-variance":num(s.varianceFlag)};
+    "s-overdue":num(s.overdueDays),"s-stale":num(s.staleDays),"s-variance":num(s.varianceFlag),"s-warranty":num(s.warrantyMonths)};
   Object.keys(map).forEach(function(id){ var n=$(id); if(n) n.value = map[id]==null?"":map[id]; });
 }
 ["s-name","s-tagline","s-phone","s-email","s-website","s-address","s-vat","s-validity",
- "s-terms-q","s-terms-a","s-terms-i","s-intro","s-bullets","s-cover-note","s-overdue","s-stale","s-variance"].forEach(function(id){
+ "s-terms-q","s-terms-a","s-terms-i","s-intro","s-bullets","s-cover-note","s-overdue","s-stale","s-variance","s-warranty"].forEach(function(id){
   var n=$(id); if(n) n.addEventListener("input", function(){ settingsDirty=true; $("s-saved").textContent=""; });
 });
 $("s-save").addEventListener("click", function(){
@@ -4115,7 +4289,8 @@ $("s-save").addEventListener("click", function(){
     website:val("s-website"), address:val("s-address"), vatPct:valNum("s-vat"), validityDays:valNum("s-validity")||14,
     termsQuotation:val("s-terms-q"), termsAgreement:val("s-terms-a"), termsInvoice:val("s-terms-i"),
     introText:$("s-intro").value.trim(), offerNotes:$("s-bullets").value.trim(), coverNote:val("s-cover-note"),
-    overdueDays:valNum("s-overdue")||14, staleDays:valNum("s-stale")||21, varianceFlag:valNum("s-variance")||15
+    overdueDays:valNum("s-overdue")||14, staleDays:valNum("s-stale")||21, varianceFlag:valNum("s-variance")||15,
+    warrantyMonths:val("s-warranty")==="" ? 36 : valNum("s-warranty")
   };
   api("PUT", "settings", data).then(function(saved){
     settingsDirty=false; state.settings=Object.assign({}, DEFAULTS, saved);
@@ -4125,7 +4300,7 @@ $("s-save").addEventListener("click", function(){
 
 /* ---------- Accounts (owner) and own password ---------- */
 /* ---------- Your data: backup, restore, spreadsheet; Recently deleted ---------- */
-var KIND_LABEL={client:"Contact", product:"Product", base:"Base", cover:"Cover", supplier:"Supplier", employee:"Person",
+var KIND_LABEL={service_request:"Service request", project:"Project", client:"Contact", product:"Product", base:"Base", cover:"Cover", supplier:"Supplier", employee:"Person",
   expense:"Expense", purchase_order:"Purchase order", service:"Service", offer_set:"Offer set", payment:"Payment", payroll_payment:"Salary payment", user:"Account"};
 var backupsLoaded=false;
 function renderData(){
@@ -4730,6 +4905,7 @@ editTier = viewOnlyUnless("settings", editTier);
 editCurrency = viewOnlyUnless("settings", editCurrency);
 editExpense = viewOnlyUnless("money", editExpense);
 editEmployee = viewOnlyUnless("team", editEmployee);
+editServiceRequest = viewOnlyUnless("service", editServiceRequest);
 setSync(false, "Connecting");
 wireAddButtons();
 applyBrand();

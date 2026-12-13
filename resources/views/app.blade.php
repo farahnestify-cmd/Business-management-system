@@ -36,6 +36,9 @@
       <button class="nav-btn" data-view="contacts" data-need="contacts">
         <svg viewBox="0 0 20 20"><circle cx="7.5" cy="7" r="2.6"/><path d="M3 16c0-2.5 2-4.2 4.5-4.2S12 13.5 12 16"/><path d="M13 5.2a2.6 2.6 0 010 4.6M14.5 15.6c0-2 .8-3.2 2.5-3.6"/></svg><span class="label">Contacts</span><span class="nav-count" id="nav-count-contacts"></span>
       </button>
+      <button class="nav-btn" data-view="warranty" data-need="service">
+        <svg viewBox="0 0 20 20"><path d="M10 2.5l6 2.3v4.6c0 3.7-2.5 6.6-6 8.1-3.5-1.5-6-4.4-6-8.1V4.8z"/><path d="M7.3 10l1.9 1.9 3.6-3.8"/></svg><span class="label">Warranty</span><span class="nav-count" id="nav-count-warranty"></span>
+      </button>
       <button class="nav-btn" data-view="money" data-need="money">
         <svg viewBox="0 0 20 20"><path d="M3 6.5h14v9H3z"/><path d="M3 9.5h14"/><circle cx="13.5" cy="12.8" r="1.1"/></svg><span class="label">Money</span><span class="nav-count" id="nav-count-money"></span>
       </button>
@@ -284,6 +287,42 @@
             <thead><tr><th>Number</th><th>Project</th><th>Type</th><th>Location</th><th>Client</th><th>Stage</th><th>Notes</th></tr></thead>
             <tbody id="projects-body"></tbody>
           </table></div></div>
+        </div>
+      </section>
+
+      <!-- ============ WARRANTY: what each client has, until when, and their service requests ============ -->
+      <section class="view" id="view-warranty" hidden>
+        <div class="figures three" id="wr-figs"></div>
+        <div class="section">
+          <div class="section-head">
+            <div><h2>Service requests</h2><p class="sub">A client calls with a problem: write it down, see if it is under warranty, and follow it to the end.</p></div>
+            <div class="segmented" id="sr-filter">
+              <button type="button" data-f="active" aria-pressed="true">Open</button>
+              <button type="button" data-f="open">New</button>
+              <button type="button" data-f="in_progress">In progress</button>
+              <button type="button" data-f="done">Done</button>
+              <button type="button" data-f="all">All</button>
+            </div>
+          </div>
+          <div class="panel"><div class="table-wrap"><table>
+            <thead><tr><th>Opened</th><th>Client</th><th>Item</th><th>Problem</th><th>Warranty</th><th>Status</th></tr></thead>
+            <tbody id="sr-body"></tbody>
+          </table></div></div>
+        </div>
+        <div class="section">
+          <div class="section-head">
+            <div><h2>Warranty check</h2><p class="sub">Everything delivered, and until when it is covered. Search for the client, a phone number, an offer number or the item.</p></div>
+          </div>
+          <div class="tbl-tools">
+            <input type="search" id="wr-q" placeholder="Client, phone, offer number, item…" autocomplete="off" style="max-width:420px">
+            <select id="wr-state" aria-label="Warranty"><option value="">Covered or not</option><option value="in">Under warranty</option><option value="soon">Ends within 3 months</option><option value="out">Warranty ended</option></select>
+            <span class="tiny faint" id="wr-count"></span>
+          </div>
+          <div class="panel"><div class="table-wrap"><table>
+            <thead><tr><th>Client</th><th>Item</th><th class="num">Qty</th><th>Delivered</th><th>Covered until</th><th></th></tr></thead>
+            <tbody id="wr-body"></tbody>
+          </table></div></div>
+          <div class="pager" data-pager="warranty" hidden></div>
         </div>
       </section>
 
@@ -563,6 +602,7 @@
               <div class="field"><label for="s-overdue">Invoice counts as overdue after (days)</label><input id="s-overdue" type="number" step="1" min="1" class="mono"></div>
               <div class="field"><label for="s-stale">Quotation goes stale after (days)</label><input id="s-stale" type="number" step="1" min="1" class="mono"></div>
               <div class="field"><label for="s-variance">Flag a price this far off the book ($)</label><input id="s-variance" type="number" step="1" min="0" class="mono"></div>
+              <div class="field"><label for="s-warranty">Warranty on what is delivered (months)</label><input id="s-warranty" type="number" step="1" min="0" class="mono"></div>
             </div>
             <div style="margin-top:18px; display:flex; gap:10px">
               <button class="btn primary" type="button" id="s-save">Save settings</button>
