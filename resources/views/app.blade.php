@@ -555,12 +555,12 @@
               <button class="btn primary" type="button" id="data-backup">Back up now</button>
               <button class="btn" type="button" id="data-xlsx">Download as a spreadsheet</button>
               <button class="btn danger" type="button" id="data-restore">Restore from a backup…</button>
-              <input type="file" id="data-file" accept=".json,application/json" hidden>
+              <input type="file" id="data-file" accept=".json,.gz,application/json,application/gzip" hidden>
             </div>
             <p class="tiny muted" style="margin-top:12px">Back up now keeps a full copy on the server and downloads it to this computer. Restoring replaces everything in the system with the file's contents. Accounts and passwords stay as they are, and a copy of the current data is kept on the server first.</p>
             <div class="grid g2" style="margin-top:18px; align-items:end">
               <div class="field"><label for="ab-days">Automatic backup</label>
-                <select id="ab-days"><option value="0">Off</option><option value="7">Every week</option><option value="14">Every 2 weeks</option><option value="30">Every month</option></select></div>
+                <select id="ab-days"><option value="0">Off</option><option value="1">Every day</option><option value="7">Every week</option><option value="14">Every 2 weeks</option><option value="30">Every month</option></select></div>
               <label style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; margin:0 0 10px"><input type="checkbox" id="ab-download" style="width:auto"> Download each automatic backup to this computer</label>
             </div>
             <p class="tiny muted" id="ab-status"></p>
@@ -568,6 +568,28 @@
               <thead><tr><th>Copy kept on the server</th><th>Made</th><th class="num">Size</th><th></th></tr></thead>
               <tbody id="ab-list"></tbody>
             </table></div>
+          </div>
+          <!-- A copy away from this computer: each automatic backup, by email -->
+          <div class="panel panel-pad" style="margin-top:14px">
+            <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap">
+              <div><h3 style="font-size:14px">Email the backups</h3>
+                <p class="tiny muted" style="margin-top:4px; max-width:620px">Each automatic backup is also sent, compressed, to this address, so the data is safe even if this computer breaks or is lost. Use the details of the mailbox that sends it (your nestify.ps email's mail server, or a Gmail address with an app password).</p></div>
+              <label style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; margin:0"><input type="checkbox" id="bm-enabled" style="width:auto"> Email each automatic backup</label>
+            </div>
+            <div class="grid g3" style="margin-top:14px">
+              <div class="field"><label for="bm-to">Send to</label><input id="bm-to" type="email" placeholder="support@nestify.ps"></div>
+              <div class="field"><label for="bm-host">Mail server (SMTP)</label><input id="bm-host" type="text" placeholder="mail.nestify.ps or smtp.gmail.com"></div>
+              <div class="field"><label for="bm-security">Security and port</label>
+                <select id="bm-security"><option value="ssl">SSL · port 465</option><option value="tls">TLS · port 587</option></select></div>
+              <div class="field"><label for="bm-user">Sending email address</label><input id="bm-user" type="text" autocomplete="off" placeholder="backups@nestify.ps"></div>
+              <div class="field"><label for="bm-pass">Its password</label><input id="bm-pass" type="password" autocomplete="new-password"></div>
+              <div class="field"><label for="bm-port">Port</label><input id="bm-port" type="number" min="1" max="65535" class="mono"></div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:6px">
+              <button class="btn primary" type="button" id="bm-save">Save</button>
+              <button class="btn" type="button" id="bm-send">Email a backup now</button>
+              <span class="tiny muted" id="bm-status"></span>
+            </div>
           </div>
         </div>
         <div class="section" id="trash-section" hidden>

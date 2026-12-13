@@ -438,6 +438,7 @@ function reload(){
     showHistory();
     applyRole();
     autoDownloadBackup(d.autoBackup);
+    sendPendingBackupMail(d.backupMailPending);
     state.settings = Object.assign({}, DEFAULTS, d.settings || {});
     prepareWhiteLogo();
     state.ready = true;
@@ -4051,7 +4052,45 @@ function loadBackups(){
         '<td style="text-align:right"><button class="btn sm" type="button" data-bk="'+esc(b.name)+'">Download</button></td></tr>';
     }).join("") : emptyRow(4,"No copies on the server yet.");
     $("ab-list").querySelectorAll("[data-bk]").forEach(function(b){ b.addEventListener("click", function(){ downloadBackupFile(b.dataset.bk); }); });
+    showBackupMail(r.mail||{});
   }).catch(function(){});
+}
+/* ---------- Backups by email ---------- */
+function showBackupMail(m){
+  $("bm-enabled").checked = m.enabled!==false;
+  $("bm-to").value = m.recipient || "support@nestify.ps";
+  $("bm-host").value = m.host || "";
+  $("bm-security").value = m.security || "ssl";
+  $("bm-port").value = m.port || (m.security==="tls" ? 587 : 465);
+  $("bm-user").value = m.username || "";
+  $("bm-pass").value = ""; $("bm-pass").placeholder = m.hasPassword ? "Saved — type to change" : "";
+  $("bm-status").textContent = m.lastError ? "Last try failed: "+m.lastError
+    : (m.lastSentAt ? "Last emailed "+fmtDate(m.lastSentAt.slice(0,10))+" "+m.lastSentAt.slice(11,16)+" to "+(m.recipient||"") : (m.host ? "Nothing emailed yet." : "Fill in the mail server to start."));
+  $("bm-status").style.color = m.lastError ? "var(--bad)" : "";
+}
+function backupMailForm(){
+  return {enabled:$("bm-enabled").checked, recipient:val("bm-to"), host:val("bm-host")||null, port:Number(val("bm-port"))||465,
+    security:val("bm-security"), username:val("bm-user")||null, password:$("bm-pass").value, fromAddress:null};
+}
+$("bm-security").addEventListener("change", function(){ $("bm-port").value = val("bm-security")==="tls" ? 587 : 465; });
+$("bm-save").addEventListener("click", function(){
+  api("PUT", "backups/mail", backupMailForm()).then(function(r){ showBackupMail(r.mail||{}); toast("Saved"); })
+    .catch(function(e){ toast(e.message, true); });
+});
+$("bm-send").addEventListener("click", function(){
+  var b=this; b.disabled=true; toast("Sending a backup to "+val("bm-to")+"…");
+  /* Saved first, so what is on screen is what is used. */
+  api("PUT", "backups/mail", backupMailForm()).then(function(){ return api("POST", "backups/mail/send"); })
+    .then(function(r){ toast(r.message||"Sent"); loadBackups(); })
+    .catch(function(e){ toast(e.message, true); loadBackups(); })
+    .then(function(){ b.disabled=false; });
+});
+/* After the system loads: a new automatic backup that has not been emailed yet goes now, quietly. */
+function sendPendingBackupMail(pending){
+  if(!pending || !isOwner() || sendPendingBackupMail.busy) return;
+  sendPendingBackupMail.busy=true;
+  api("POST", "backups/mail/pending").then(function(r){ if(r.sent) toast("Backup emailed"); })
+    .catch(function(){}).then(function(){ sendPendingBackupMail.busy=false; });
 }
 $("ab-days").addEventListener("change", function(){
   api("PUT", "backups/settings", {days:Number($("ab-days").value)}).then(function(){

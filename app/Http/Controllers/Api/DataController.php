@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BackupMail;
 use App\Models\CompanySetting;
 use App\Models\DeletedRecord;
 use App\Models\User;
+use App\Support\BackupMailer;
 use App\Support\Backups;
 use App\Support\BigValues;
 use App\Support\RecycleBin;
@@ -45,6 +47,7 @@ class DataController extends Controller
             'days' => $days,
             'list' => Backups::all(),
             'nextDue' => $days > 0 ? ($last ? Carbon::parse($last['createdAt'])->addDays($days)->toDateString() : now()->toDateString()) : null,
+            'mail' => BackupMail::current()->toApi(),
         ]);
     }
 
@@ -62,9 +65,59 @@ class DataController extends Controller
         return response()->download($path, $name, ['Content-Type' => 'application/json']);
     }
 
+    /** Where backups are emailed: the address and the mail server. The password is only ever written. */
+    public function backupMail(Request $request)
+    {
+        $data = $request->validate([
+            'enabled' => 'required|boolean',
+            'recipient' => 'required|email|max:255',
+            'host' => 'nullable|string|max:255',
+            'port' => 'required|integer|min:1|max:65535',
+            'security' => 'required|in:ssl,tls',
+            'username' => 'nullable|string|max:255',
+            'password' => 'nullable|string|max:500',
+            'fromAddress' => 'nullable|email|max:255',
+        ]);
+        $cfg = BackupMail::current();
+        $cfg->fill([
+            'enabled' => $data['enabled'], 'recipient' => $data['recipient'], 'host' => $data['host'] ?? null,
+            'port' => $data['port'], 'security' => $data['security'], 'username' => $data['username'] ?? null,
+            'from_address' => $data['fromAddress'] ?? null,
+        ]);
+        if (($data['password'] ?? '') !== '') {
+            $cfg->password = $data['password'];
+        }
+        $cfg->save();
+
+        return $this->backups();
+    }
+
+    /** Email a backup now: a fresh copy, so the person sees at once that it arrives. */
+    public function emailBackupNow()
+    {
+        $name = Backups::save('manual');
+        if ($why = BackupMailer::send($name)) {
+            return response()->json(['message' => $why], 422);
+        }
+
+        return response()->json(['ok' => true, 'message' => 'Sent to '.BackupMail::current()->recipient]);
+    }
+
+    /** Called by the browser after it loads: sends the newest automatic backup if it has not gone yet. */
+    public function emailPending()
+    {
+        $name = BackupMailer::pending();
+        if (! $name) {
+            return response()->json(['sent' => false]);
+        }
+        $why = BackupMailer::send($name);
+
+        return response()->json(['sent' => ! $why, 'message' => $why]);
+    }
+
     public function backupSettings(Request $request)
     {
-        $data = $request->validate(['days' => 'required|integer|in:0,7,14,30']);
+        $data = $request->validate(['days' => 'required|integer|in:0,1,7,14,30']);
         CompanySetting::current()->update(['auto_backup_days' => $data['days']]);
 
         return $this->backups();
@@ -124,6 +177,10 @@ class DataController extends Controller
 
     private function restoreFrom(string $text)
     {
+        // An emailed backup arrives compressed (.json.gz); it can be restored as it is.
+        if (str_starts_with($text, "\x1f\x8b")) {
+            $text = (string) @gzdecode($text);
+        }
         $data = json_decode($text, true);
         if (! is_array($data) || ($data['app'] ?? null) !== 'nestify-desk' || ! is_array($data['tables'] ?? null)) {
             return response()->json(['message' => 'This is not a Nestify Desk backup file.'], 422);

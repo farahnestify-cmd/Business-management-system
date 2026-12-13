@@ -32,7 +32,7 @@ class History
     private const KEEP = 50;
 
     /** Tables that are not the business's data, or that undo must never touch. */
-    private const SKIP = ['users', 'history_entries', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches',
+    private const SKIP = ['users', 'backup_mail', 'history_entries', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches',
         'failed_jobs', 'password_reset_tokens', 'migrations'];
 
     private static ?array $foreignKeys = null;

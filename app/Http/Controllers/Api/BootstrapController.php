@@ -71,6 +71,8 @@ class BootstrapController extends Controller
             'user' => $user->toApi(),
             'history' => HistoryController::state($user->id)['history'],
             'autoBackup' => $autoBackup,
+            // The newest automatic backup still to be emailed; the browser asks for it to go once it has loaded.
+            'backupMailPending' => $owner && \App\Support\BackupMailer::pending() !== null,
             'settings' => CompanySetting::current()->toApi(),
             'clients' => $see('contacts', 'sales', 'projects', 'money', 'reports') ? $api($region(Client::query(), 'contacts')->orderBy('name')->get()) : [],
             'products' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Product::orderBy('position')->orderBy('name')->get()) : [],
