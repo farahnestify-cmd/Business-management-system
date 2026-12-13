@@ -683,7 +683,7 @@ function openForm(title, groups, onSave, onDelete){
   }).join("");
   formSave = onSave;
   setFormDelete(onDelete);
-  $("form-save").hidden = false;
+  $("form-save").hidden = false; $("form-save").textContent = "Save";
   $("form-overlay").hidden = false;
   var first = $("form-body").querySelector("input,select,textarea"); if(first) first.focus();
 }
@@ -1261,6 +1261,7 @@ function openTxIn(id){
       '<div class="field"><label for="tx-cq-due">Can be cashed on</label><input id="tx-cq-due" type="date" class="mono"></div>'+
     '</div>'+bankList() : '')+
     '<div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px">'+
+      '<button class="btn sm" type="button" id="tx-wa" title="Send the client a ready message on WhatsApp">WhatsApp</button>'+
       (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
       (t.status==="Quotation" ? '<button class="btn quiet sm" type="button" id="tx-edit">Edit</button>' : '')+
       next.filter(function(a){ return !(a==="Cancelled" && deliveredSome(t)); }).map(function(a){
@@ -1295,9 +1296,10 @@ function openTxIn(id){
   openDrawer((t.kind==="order" ? "Sales order " : "")+t.refNo + " · " + (t.clientName||""), html);
   wireOfferProject(t);
   if($("tx-warranty")) $("tx-warranty").addEventListener("click", function(){ warrantyForm(t); });
+  if($("tx-wa")) $("tx-wa").addEventListener("click", function(){ whatsappForm(clientById(t.clientId), t); });
   if(!can("sales",2)){
     var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
-    dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"])');
+    dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"]):not(#tx-wa)');
   }
   if(!can("projects",2)) dropEls("drawer-body", "#tx-proj-link, #tx-proj-new");
   $("drawer-body").querySelectorAll("[data-adv]").forEach(function(b){
@@ -2499,6 +2501,84 @@ function clientAddress(t){
   var c=clientById(t.clientId)||{};
   return ((c.salutation ? c.salutation+" " : "")+(t.clientName||c.name||"")).trim();
 }
+/* ============================================================
+   WHATSAPP: a ready message to the client, opened in WhatsApp with one click
+   ============================================================ */
+/* The client's number as WhatsApp wants it: 0599… becomes 970599… (972 for the 48 region). */
+function waNumber(c, t){
+  var d=String((c && c.phone)||"").replace(/[^\d+]/g,"").replace(/^\+/,"").replace(/^00/,"");
+  if(!d) return "";
+  if(/^(970|972)/.test(d)) return d;
+  var region=(t && t.region) || (c && c.region);
+  if(d.charAt(0)==="0") return (region==="48 Region" ? "972" : "970")+d.slice(1);
+  return d;
+}
+/* How the message speaks to the client: a man, a woman, or a company. */
+function waVoice(c){
+  var sal=(c && c.salutation)||"", name=(c && c.name)||"";
+  if(sal==="Mrs." || sal==="Ms.") return {hi:"مرحبا أستاذة "+name, be:"تكوني", look:"ألقي", you:"يعطيكي", remind:"نذكّرك", yours:"بضاعتك", tell:"خبّرينا", suits:"بناسبك"};
+  if(sal==="Mr.") return {hi:"مرحبا أستاذ "+name, be:"تكون", look:"ألقِ", you:"يعطيك", remind:"نذكّرك", yours:"بضاعتك", tell:"خبّرنا", suits:"بناسبك"};
+  return {hi:"مرحبا "+name, be:"تكونوا", look:"ألقوا", you:"يعطيكم", remind:"نذكّركم", yours:"بضاعتكم", tell:"خبّرونا", suits:"بناسبكم"};
+}
+/* The next payment the client owes on a deal: the first open stage, else the balance. */
+function nextDue(t){
+  var ms=(t.milestones||[]).filter(function(m){ return !m.paid; });
+  if(ms.length) return {label:ms[0].label, amount:num(ms[0].amount), due:ms[0].dueDate};
+  var bal=txBalance(t);
+  return bal>0.004 ? {label:"", amount:bal, due:t.dueDate} : null;
+}
+function waMessage(kind, c, t){
+  var v=waVoice(c), co=(state.settings.name||"nestify"), intro=v.hi+"،\nمعك شركة "+co+" للأنظمة الذكية.. إن شاء الله "+v.be+" بخير.";
+  var thanks="\n"+v.you.replace("يعطي","ويعطي")+" ألف عافية يا رب";
+  if(kind==="quote") return intro+"\nهاد عرض السعر برقم "+rootRefOf(t)+(t.site ? " ("+t.site+")" : "")+".\n"+v.look+" نظرة عليه، وأي استفسار إحنا جاهزين."+thanks;
+  if(kind==="reminder"){
+    var n=nextDue(t);
+    return intro+"\nحابين "+v.remind+" بدفعة"+(n && n.label ? " "+n.label : "")+" بقيمة "+(n ? inCur(t, n.amount) : "")+
+      " على عرض رقم "+rootRefOf(t)+(n && n.due ? "، المستحقة بتاريخ "+fmtDate(n.due) : "")+".\nوأي استفسار إحنا جاهزين."+thanks;
+  }
+  if(kind==="ready") return intro+"\n"+v.yours+" من عرض رقم "+rootRefOf(t)+" جاهزة للتسليم.\n"+v.tell+" أي وقت "+v.suits+" نوصلها."+thanks;
+  return intro+thanks;
+}
+/* Choose the message, read it (and change it), then open WhatsApp; a quotation's PDF is saved too, to drop into the chat. */
+function whatsappForm(c, t, kind){
+  if(!c){ toast("This deal has no contact", true); return; }
+  var num0=waNumber(c, t);
+  var deals=sortBy(state.transactions.filter(function(x){ return x.clientId===c.id && isLive(x) && !isSuperseded(x); }), function(x){ return x.createdAt||""; }, true);
+  t = t || deals[0] || null;
+  kind = kind || (t ? (t.status==="Quotation" ? "quote" : (txBalance(t)>0.004 && isAgreed(t) ? "reminder" : (t.status==="Invoiced" ? "ready" : "hello"))) : "hello");
+  openForm("WhatsApp · "+c.name, [
+    {fields:[{id:"wa-phone", label:"WhatsApp number", value:num0, placeholder:"970599123456"},
+             deals.length ? {id:"wa-deal", label:"About", type:"select", value:t ? t.id : "", options:deals.map(function(x){ return {value:x.id, label:rootRefOf(x)+" · "+x.status+(x.site ? " · "+x.site : "")}; })} : null]},
+    {fields:[{id:"wa-kind", label:"Message", type:"select", value:kind, options:[
+      {value:"quote", label:"The price offer"}, {value:"reminder", label:"Payment reminder"}, {value:"ready", label:"Ready for delivery"}, {value:"hello", label:"Just a greeting"}]}]},
+    {html:'<div class="field"><label for="wa-text">The message (you can change it)</label><textarea id="wa-text" dir="rtl" style="min-height:170px; font-size:14.5px; line-height:1.7"></textarea></div>'},
+    {html:'<label id="wa-pdf-wrap" style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0"><input type="checkbox" id="wa-pdf" style="width:auto" checked> Save the quotation PDF too, to drop into the chat</label>'},
+    {note:"WhatsApp opens with the message ready; press send there. A file cannot travel inside a WhatsApp link, so the PDF is saved on this computer for you to attach."}
+  ].filter(Boolean), function(){
+    var phone=val("wa-phone").replace(/[^\d]/g,"");
+    if(!phone){ toast("Add the client's WhatsApp number", true); return false; }
+    var text=$("wa-text").value.trim();
+    window.open("https://wa.me/"+phone+"?text="+encodeURIComponent(text), "_blank", "noopener");
+    var deal=byId(state.transactions, val("wa-deal"));
+    if(val("wa-kind")==="quote" && $("wa-pdf").checked && deal){
+      openDoc(deal, "Quotation");
+      setTimeout(function(){
+        ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); toast("PDF saved — drop it into the WhatsApp chat"); })
+          .catch(function(e){ toast(e.message || "Could not build the PDF", true); });
+      }, 700);
+    }
+  });
+  $("form-save").textContent="Open WhatsApp";
+  var fill=function(){
+    var deal=byId(state.transactions, val("wa-deal")), k=val("wa-kind");
+    $("wa-text").value = waMessage(deal ? k : "hello", c, deal);
+    $("wa-pdf-wrap").hidden = !(k==="quote" && deal);
+  };
+  ["wa-deal","wa-kind"].forEach(function(id){ if($(id)) $(id).addEventListener("change", fill); });
+  fill();
+  if(!num0) toast("No phone number on "+c.name+" — type it in", true);
+}
+
 $("doc-pdf").addEventListener("click", function(){
   var btn=this; if(btn.disabled) return;
   var label=btn.textContent; btn.disabled=true; btn.textContent="Preparing…";
@@ -3669,12 +3749,14 @@ function openContact(id){
     '<div style="display:flex; gap:8px; flex-wrap:wrap"><button class="btn sm" type="button" id="c-edit">Edit contact</button>'+
       '<button class="btn sm primary" type="button" id="c-offer">New offer for '+esc(c.name)+'</button>'+
       '<button class="btn sm" type="button" id="c-order">New sales order</button>'+
-      '<button class="btn sm" type="button" id="c-service">New service request</button></div>'+
+      '<button class="btn sm" type="button" id="c-service">New service request</button>'+
+      '<button class="btn sm" type="button" id="c-wa">WhatsApp</button></div>'+
     contactWarrantyHtml(c);
   openDrawer(c.name, html);
   if(!can("contacts",2)) dropEls("drawer-body", "#c-edit");
   if(!can("sales",2)) dropEls("drawer-body", "#c-offer, #c-order");
   if(!can("service",2)) dropEls("drawer-body", "#c-service");
+  if($("c-wa")) $("c-wa").addEventListener("click", function(){ closeDrawer(); whatsappForm(c, null); });
   if($("c-service")) $("c-service").addEventListener("click", function(){ closeDrawer(); editServiceRequest(null, {clientId:c.id}); });
   if($("c-order")) $("c-order").addEventListener("click", function(){ closeDrawer(); setView("sales"); openSalesOrder(c); });
   $("drawer-body").querySelectorAll("[data-t]").forEach(function(r){
