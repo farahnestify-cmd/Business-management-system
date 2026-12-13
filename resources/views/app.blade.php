@@ -582,6 +582,7 @@
               <div class="field"><label for="s-terms-q">Quotation terms</label><textarea id="s-terms-q"></textarea></div>
               <div class="field"><label for="s-terms-a">Agreement terms</label><textarea id="s-terms-a"></textarea></div>
               <div class="field"><label for="s-terms-i">Invoice terms and payment details</label><textarea id="s-terms-i"></textarea></div>
+              <div class="field"><label for="s-terms-w">Warranty certificate terms</label><textarea id="s-terms-w"></textarea></div>
             </div>
           </div>
         </div>

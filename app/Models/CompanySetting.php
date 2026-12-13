@@ -8,6 +8,11 @@ class CompanySetting extends Model
 {
     protected $guarded = [];
 
+    public const WARRANTY_TERMS = "This certificate covers the items listed against manufacturing defects for the period stated, from the date of delivery. "
+        ."A faulty item is repaired or replaced by nestify at no charge. "
+        ."The warranty does not cover misuse, physical or water damage, power surges, or installation and repairs by anyone other than nestify. "
+        ."Keep this certificate and quote its number with any service request.";
+
     public const DEFAULTS = [
         'name' => 'nestify',
         'tagline' => 'where your home gets a brain.',
@@ -18,6 +23,7 @@ class CompanySetting extends Model
         'variance_flag' => 15,
         'auto_backup_days' => 14,
         'warranty_months' => 36,
+        'terms_warranty' => self::WARRANTY_TERMS,
         'terms_quotation' => 'All prices in USD. This quotation is valid for {validity} days from the date above. A down payment confirms the order and reserves the stock listed.',
         'terms_agreement' => 'This agreement confirms the scope and prices listed above. The balance falls due on delivery unless a date is stated. nestify remains the owner of the goods until payment is received in full.',
         'terms_invoice' => 'Payment due on receipt. Please quote the reference number above with your transfer.',
@@ -53,6 +59,7 @@ class CompanySetting extends Model
             'termsQuotation' => (string) $this->terms_quotation,
             'termsAgreement' => (string) $this->terms_agreement,
             'termsInvoice' => (string) $this->terms_invoice,
+            'termsWarranty' => (string) ($this->terms_warranty ?? self::WARRANTY_TERMS),
             'introText' => (string) $this->intro_text,
             'offerNotes' => (string) $this->offer_notes,
             'coverNote' => (string) $this->cover_note,

@@ -9,7 +9,8 @@ var DEFAULTS = {
   vatPct:0, validityDays:14, overdueDays:14, staleDays:21, varianceFlag:15, warrantyMonths:36,
   termsQuotation:"All prices in USD. This quotation is valid for {validity} days from the date above. A down payment confirms the order and reserves the stock listed.",
   termsAgreement:"This agreement confirms the scope and prices listed above. The balance falls due on delivery unless a date is stated. Nestify remains the owner of the goods until payment is received in full.",
-  termsInvoice:"Payment due on receipt. Please quote the reference number above with your transfer."
+  termsInvoice:"Payment due on receipt. Please quote the reference number above with your transfer.",
+  termsWarranty:""
 };
 
 var state = {
@@ -1273,6 +1274,7 @@ function openTxIn(id){
       (isBilled(t) ? '<button class="btn sm" type="button" data-doc="Invoice">Invoice</button>' : '')+
       (deliveredSome(t) || deliveryLog(t).length ? '<button class="btn sm" type="button" data-doc="Delivery Note">Delivery note</button>' : '')+
       (txPaid(t)>0 ? '<button class="btn sm" type="button" data-doc="Receipt">Receipt</button>' : '')+
+      (isAgreed(t) && txWarranty(t).start && txWarranty(t).months ? '<button class="btn sm" type="button" data-doc="Warranty Certificate">Warranty certificate</button>' : '')+
     '</div>'+
     deliveryLogHtml(t, false)+
     ((t.status==="Agreement" || t.status==="Invoiced") && (t.lineItems||[]).some(needsColour) ?
@@ -2239,20 +2241,23 @@ function lineImages(li){
 function openDocIn(t, kind, updated){
   docState.t=t; docState.kind=kind;
   var s=state.settings;
+  var isWarranty = kind==="Warranty Certificate", w = isWarranty ? txWarranty(t) : null;
   var refMap={"Quotation":t.refNo, "Agreement":agreementRef(t.refNo), "Invoice":invoiceRef(t.refNo),
-              "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo)};
+              "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t)};
   var dateMap={"Quotation":txDocDate(t), "Agreement":t.agreementDate, "Invoice":t.invoiceDate,
-               "Delivery Note":t.deliveredDate||todayISO(), "Receipt":todayISO()};
+               "Delivery Note":t.deliveredDate||todayISO(), "Receipt":todayISO(), "Warranty Certificate":(w && w.start)||todayISO()};
   if(updated){ refMap.Quotation=t.refNo+"-R"; dateMap.Quotation=todayISO(); }
   var client=clientById(t.clientId)||{};
-  var showMoney = kind!=="Delivery Note";
-  var terms = kind==="Quotation" ? s.termsQuotation : (kind==="Agreement" ? s.termsAgreement : s.termsInvoice);
+  var showMoney = kind!=="Delivery Note" && !isWarranty;
+  var terms = kind==="Quotation" ? s.termsQuotation : (kind==="Agreement" ? s.termsAgreement : (isWarranty ? s.termsWarranty : s.termsInvoice));
   terms = curWording(t, String(terms||"").replace("{validity}", num(s.validityDays)));
 
   var isNote = kind==="Delivery Note";
   /* After the quotation, a line taken off the deal (nothing left, nothing with the client) is not printed. */
   var lines=(t.lineItems||[]).filter(function(li){
-    if(isNote && li.kind==="service") return false;
+    if((isNote || isWarranty) && li.kind==="service") return false;
+    /* The certificate covers what the client has received. */
+    if(isWarranty) return num(li.deliveredQty)>0;
     /* On the updated quotation a row at 0 is one taken off the deal, unless it was an option on the original. */
     if(updated && num(li.qty)===0){
       var was=(t.originalLines||[]).filter(function(o){ return o.id===li.id; })[0];
@@ -2264,7 +2269,8 @@ function openDocIn(t, kind, updated){
   var merged=[], seen={};
   lines.forEach(function(li){
     /* Colours split a base line for the warehouse; the client's papers print it as one row. */
-    var key = li.kind==="service" ? null : [li.kind, li.productId||"", li.baseId||"", li.base2Id||"", isNote ? (li.coverId||"") : (li.coverType || (coverById(li.coverId)||{}).line || li.coverId || ""), r2(li.unitPrice)].join("|");
+    var key = li.kind==="service" ? null : (isWarranty ? [li.kind, li.productId||"", li.baseId||"", li.base2Id||""].join("|")
+      : [li.kind, li.productId||"", li.baseId||"", li.base2Id||"", isNote ? (li.coverId||"") : (li.coverType || (coverById(li.coverId)||{}).line || li.coverId || ""), r2(li.unitPrice)].join("|"));
     if(key && seen[key]){ seen[key].qty=num(seen[key].qty)+num(li.qty); seen[key].deliveredQty=num(seen[key].deliveredQty)+num(li.deliveredQty); return; }
     var copy=Object.assign({}, li); merged.push(copy); if(key) seen[key]=copy;
   });
@@ -2272,17 +2278,19 @@ function openDocIn(t, kind, updated){
   /* The Image column only appears when at least one line has a picture. */
   var withPics = lines.some(function(li){ return !!lineImage(li); });
   var code=txCur(t);
-  var cols = isNote ? 5+(withPics?1:0) : 5+(withPics?1:0);
+  var cols = (isWarranty ? 4 : 5)+(withPics?1:0);
   var title = t.tableTitle ? '<tr class="d-ttl"><th colspan="'+cols+'">'+esc(t.tableTitle)+'</th></tr>' : '';
   var head = '<tr><th class="c">Item</th><th>Description</th>'+(withPics?'<th class="c">Image</th>':'')+
     (isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
-      : '<th class="c">Quantity</th><th class="c">Unit Price ('+esc(code)+')</th><th class="c">Amount ('+esc(code)+')</th>')+'</tr>';
+      : (isWarranty ? '<th class="c">Quantity</th><th class="c">Covered until</th>'
+      : '<th class="c">Quantity</th><th class="c">Unit Price ('+esc(code)+')</th><th class="c">Amount ('+esc(code)+')</th>'))+'</tr>';
   var rows=lines.map(function(li, i){
     var pic = withPics ? '<td class="c pic">'+lineImages(li).map(function(u){ return '<img src="'+esc(u)+'" alt="">'; }).join("")+'</td>' : '';
     /* The warehouse needs the colour on the delivery note; the client's papers show the base's name. */
     var shown = li.name + (isNote && li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
     var start = '<td class="c">'+(i+1)+'</td><td>'+esc(shown)+'</td>'+pic;
     if(isNote) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td><td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(lineLeft(li)||"—")+'</td></tr>';
+    if(isWarranty) return '<tr>'+start+'<td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(w.until ? fmtDate(w.until) : "—")+'</td></tr>';
     if(num(li.qty)===0) return '<tr class="opt">'+start+'<td class="c">optional</td><td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">—</td></tr>';
     return '<tr>'+start+'<td class="c">'+num(li.qty)+(li.unit ? ' '+esc(li.unit) : '')+'</td>'+
       '<td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">'+docMoney(num(li.qty)*num(li.unitPrice))+'</td></tr>';
@@ -2309,13 +2317,23 @@ function openDocIn(t, kind, updated){
       '<div class="d-kind"><div class="k">'+esc(updated ? "Updated quotation" : kind)+'</div><div class="r">'+esc(refMap[kind])+'</div>'+
         '<div class="dt">'+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
     '</div>'+
+    (isWarranty ?
+    /* The certificate: who it is for, which offer, and the period it covers. */
+    '<div class="d-meta">'+
+      '<div><div class="k">Issued to</div><div class="v">'+esc(clientAddress(t))+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
+      '<div><div class="k">'+(t.site ? "Site" : "Region")+'</div><div class="v">'+esc(t.site||t.region||"")+'</div></div>'+
+      '<div><div class="k">Offer</div><div class="v">'+esc(rootRefOf(t))+'</div></div>'+
+      '<div><div class="k">Warranty period</div><div class="v">'+(w.months ? w.months+' months' : 'None')+'</div></div>'+
+    '</div>'+
+    '<div class="d-warranty"><div><span>Covered from</span><b>'+(w.start ? fmtDate(w.start) : "—")+'</b></div>'+
+      '<div><span>Covered until</span><b>'+(w.until ? fmtDate(w.until) : "—")+'</b></div></div>' :
     '<div class="d-meta">'+
       '<div><div class="k">Prepared for</div><div class="v">'+esc(clientAddress(t))+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
       '<div><div class="k">'+(t.site ? "Site" : "Region")+'</div><div class="v">'+esc(t.site||t.region||"")+'</div></div>'+
       '<div><div class="k">Scope</div><div class="v">'+esc(t.serviceType==="With Programming"?"Supply and programming":"Supply only")+'</div></div>'+
       '<div><div class="k">'+(kind==="Quotation"?"Valid until":"Reference")+'</div><div class="v">'+
         (kind==="Quotation" ? fmtDate(addDays(txDocDate(t), num(s.validityDays))) : esc(t.refNo))+'</div></div>'+
-    '</div>'+
+    '</div>')+
     '<table class="d-items"><thead>'+title+head+'</thead><tbody>'+rows+'</tbody></table>'+
     (isNote ? deliveryLogHtml(t, true) : '')+
     totals+
@@ -2331,7 +2349,7 @@ function openDocIn(t, kind, updated){
     /* The spacer takes whatever room the page has left, so the terms sit low on the page. */
     '<div class="d-spacer"></div>'+
     (terms ? '<div class="d-note">'+esc(terms)+'</div>' : '')+
-    (kind==="Agreement" || kind==="Delivery Note" ?
+    (kind==="Agreement" || kind==="Delivery Note" || isWarranty ?
       '<div class="d-sign"><div>Client signature</div><div>For '+esc(s.name||"nestify")+'</div></div>' : '')+
     '<div class="d-foot"><span>'+[s.phone,s.email,s.website].filter(Boolean).map(esc).join("  ·  ")+'</span><span>'+esc(s.address||"")+'</span></div>';
 
@@ -2469,7 +2487,7 @@ function docBaseName(){
   var t=docState.t, kind=docState.kind;
   if(!t) return "Document";
   var ref={"Quotation":t.refNo, "Updated Quotation":t.refNo+"-R", "Agreement":agreementRef(t.refNo), "Invoice":invoiceRef(t.refNo),
-           "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo)}[kind] || t.refNo;
+           "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t)}[kind] || t.refNo;
   var name=clientAddress(t)+" -NEST-"+ref+(kind && kind!=="Quotation" && kind!=="Updated Quotation" ? " "+kind : "");
   /* Arabic names stay; only characters a file name cannot hold are dropped. */
   return name.replace(/[\\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "Document";
@@ -3704,6 +3722,8 @@ function addMonths(iso, months){
 /* The warranty belongs to the offer: its own months (or the company's), counted from
    delivery — the day it was all delivered, or its first delivery while part is still
    to come — unless a start date is set on the offer. Nothing delivered: not started. */
+/* The certificate's number: the offer's, marked W (2611WD03-W). */
+function warrantyRef(t){ return rootRefOf(t)+"-W"; }
 function firstDelivery(t){
   var first=null;
   (state.deliveries||[]).forEach(function(d){ if(d.transactionId===t.id && d.type!=="return" && d.date && (!first || d.date<first)) first=d.date; });
@@ -3779,12 +3799,14 @@ function renderWarranty(){
       '<td><span class="mono">'+esc(r.t.refNo)+'</span>'+(r.t.site ? ' <span class="tiny faint">· '+esc(r.t.site)+'</span>' : '')+'<div class="tiny muted">'+esc(itemsSummary(r.t))+'</div></td>'+
       '<td class="mono tiny">'+fmtDate(r.start)+'<div class="faint">'+(r.months ? r.months+' months' : 'no warranty')+'</div></td>'+
       '<td>'+(r.until ? '<span class="mono tiny">'+fmtDate(r.until)+'</span> ' : '')+warrantyPill(r)+'</td>'+
-      '<td style="text-align:right">'+(can("service",2) ? '<button class="btn sm" type="button" data-wr="'+r.t.id+'">Service request</button>' : '')+'</td></tr>';
+      '<td style="text-align:right; white-space:nowrap">'+(r.months ? '<button class="btn quiet sm" type="button" data-cert="'+r.t.id+'">Certificate</button> ' : '')+
+        (can("service",2) ? '<button class="btn sm" type="button" data-wr="'+r.t.id+'">Service request</button>' : '')+'</td></tr>';
   }).join("") : emptyRow(5, rows.length ? "Nothing matches the search." : "No agreed offers yet.");
   $("wr-body").querySelectorAll("[data-wt]").forEach(function(tr){
     tr.addEventListener("click", function(e){
       var t=byId(state.transactions, tr.dataset.wt);
       if(e.target.closest("[data-wr]")) return editServiceRequest(null, {clientId:t.clientId, transactionId:t.id});
+      if(e.target.closest("[data-cert]")) return openDoc(t, "Warranty Certificate");
       if(can("sales")){ setView("sales"); openTx(t.id); }
     });
   });
@@ -4310,20 +4332,20 @@ function renderSettings(){
   var s=state.settings;
   var map={"s-name":s.name,"s-tagline":s.tagline,"s-phone":s.phone,"s-email":s.email,"s-website":s.website,
     "s-address":s.address,"s-vat":num(s.vatPct),"s-validity":num(s.validityDays),
-    "s-terms-q":s.termsQuotation,"s-terms-a":s.termsAgreement,"s-terms-i":s.termsInvoice,
+    "s-terms-q":s.termsQuotation,"s-terms-a":s.termsAgreement,"s-terms-i":s.termsInvoice,"s-terms-w":s.termsWarranty,
     "s-intro":s.introText,"s-bullets":s.offerNotes,"s-cover-note":s.coverNote,
     "s-overdue":num(s.overdueDays),"s-stale":num(s.staleDays),"s-variance":num(s.varianceFlag),"s-warranty":num(s.warrantyMonths)};
   Object.keys(map).forEach(function(id){ var n=$(id); if(n) n.value = map[id]==null?"":map[id]; });
 }
 ["s-name","s-tagline","s-phone","s-email","s-website","s-address","s-vat","s-validity",
- "s-terms-q","s-terms-a","s-terms-i","s-intro","s-bullets","s-cover-note","s-overdue","s-stale","s-variance","s-warranty"].forEach(function(id){
+ "s-terms-q","s-terms-a","s-terms-i","s-terms-w","s-intro","s-bullets","s-cover-note","s-overdue","s-stale","s-variance","s-warranty"].forEach(function(id){
   var n=$(id); if(n) n.addEventListener("input", function(){ settingsDirty=true; $("s-saved").textContent=""; });
 });
 $("s-save").addEventListener("click", function(){
   var data={
     name:val("s-name")||"nestify", tagline:val("s-tagline"), phone:val("s-phone"), email:val("s-email"),
     website:val("s-website"), address:val("s-address"), vatPct:valNum("s-vat"), validityDays:valNum("s-validity")||14,
-    termsQuotation:val("s-terms-q"), termsAgreement:val("s-terms-a"), termsInvoice:val("s-terms-i"),
+    termsQuotation:val("s-terms-q"), termsAgreement:val("s-terms-a"), termsInvoice:val("s-terms-i"), termsWarranty:val("s-terms-w"),
     introText:$("s-intro").value.trim(), offerNotes:$("s-bullets").value.trim(), coverNote:val("s-cover-note"),
     overdueDays:valNum("s-overdue")||14, staleDays:valNum("s-stale")||21, varianceFlag:valNum("s-variance")||15,
     warrantyMonths:val("s-warranty")==="" ? 36 : valNum("s-warranty")

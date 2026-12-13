@@ -78,6 +78,10 @@ class WarrantyTest extends TestCase
     public function test_the_owner_sets_the_usual_warranty(): void
     {
         $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
-        $this->putJson('/api/settings', ['name' => 'nestify', 'warrantyMonths' => 24])->assertOk()->assertJsonPath('warrantyMonths', 24);
+        $this->assertStringContainsString('manufacturing defects', $this->getJson('/api/bootstrap')->json('settings.termsWarranty'));
+        $this->putJson('/api/settings', ['name' => 'nestify', 'warrantyMonths' => 24, 'termsWarranty' => 'Our own words.'])->assertOk()
+            ->assertJsonPath('warrantyMonths', 24)->assertJsonPath('termsWarranty', 'Our own words.');
+        // Saving the other settings leaves the wording as it is.
+        $this->putJson('/api/settings', ['name' => 'nestify'])->assertOk()->assertJsonPath('termsWarranty', 'Our own words.');
     }
 }
