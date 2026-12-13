@@ -311,7 +311,7 @@
         </div>
         <div class="section">
           <div class="section-head">
-            <div><h2>Warranty check</h2><p class="sub">Every agreed offer and sales order, covered from the day it was agreed. Search for the client, a phone number, an offer number or an item.</p></div>
+            <div><h2>Warranty check</h2><p class="sub">Every offer and sales order that has been delivered, covered from the day of delivery. Search for the client, a phone number, an offer number or an item.</p></div>
           </div>
           <div class="tbl-tools">
             <input type="search" id="wr-q" placeholder="Client, phone, offer number, item…" autocomplete="off" style="max-width:420px">
@@ -319,7 +319,7 @@
             <span class="tiny faint" id="wr-count"></span>
           </div>
           <div class="panel"><div class="table-wrap"><table>
-            <thead><tr><th>Client</th><th>Offer</th><th>From</th><th>Covered until</th><th></th></tr></thead>
+            <thead><tr><th>Client</th><th>Offer</th><th>Delivered</th><th>Covered until</th><th></th></tr></thead>
             <tbody id="wr-body"></tbody>
           </table></div></div>
           <div class="pager" data-pager="warranty" hidden></div>

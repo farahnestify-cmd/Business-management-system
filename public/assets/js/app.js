@@ -1427,7 +1427,7 @@ function openComposer(tx, mode){
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = !!src;
   $("of-date").value = mode==="edit" ? txDocDate(src) : todayISO();
   $("of-paid").value=0;
-  /* Empty: the company's usual warranty, counted from the day the client agrees. */
+  /* Empty: the company's usual warranty, counted from delivery. */
   $("of-warranty").value = src && src.warrantyMonths!=null ? src.warrantyMonths : "";
   $("of-warranty").placeholder = String(num(state.settings.warrantyMonths));
   ["of-cq-no","of-cq-bank","of-cq-due"].forEach(function(id){ $(id).value=""; }); syncOfferCheque();
@@ -3566,15 +3566,15 @@ function offerWarrantyHtml(t){
   if(!isAgreed(t)) return "";
   var w=txWarranty(t);
   return '<div class="panel" style="padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap">'+
-    '<div class="tiny"><span class="muted">Warranty:</span> '+(w.months ? '<b>'+w.months+' months</b> from '+fmtDate(w.start)+' to '+fmtDate(w.until)+' ' : '<b>none</b> ')+warrantyPill(w)+'</div>'+
+    '<div class="tiny"><span class="muted">Warranty:</span> '+(!w.months ? '<b>none</b> ' : (w.start ? '<b>'+w.months+' months</b> from '+fmtDate(w.start)+' to '+fmtDate(w.until)+' ' : '<b>'+w.months+' months</b> '))+warrantyPill(w)+'</div>'+
     (can("sales",2) ? '<button class="btn sm" type="button" id="tx-warranty">Change</button>' : '')+'</div>';
 }
 function warrantyForm(t){
   var w=txWarranty(t);
   openForm("Warranty · "+rootRefOf(t), [
     {fields:[{id:"wf-months", label:"Months (empty: the usual "+num(state.settings.warrantyMonths)+"; 0: none)", type:"number", step:"1", value:t.warrantyMonths==null ? "" : t.warrantyMonths},
-             {id:"wf-start", label:"Starts on (empty: the day it was agreed)", type:"date", value:t.warrantyStart||""}]},
-    {note:"Now: "+(w.months ? w.months+" months from "+fmtDate(w.start)+", until "+fmtDate(w.until) : "no warranty")+"."}
+             {id:"wf-start", label:"Starts on (empty: the day it is delivered)", type:"date", value:t.warrantyStart||""}]},
+    {note:"Now: "+(!w.months ? "no warranty" : (w.start ? w.months+" months from "+fmtDate(w.start)+", until "+fmtDate(w.until) : w.months+" months, starting when it is delivered"))+"."}
   ], function(){
     send("PUT", "transactions/"+t.id+"/warranty", {months:val("wf-months")==="" ? null : valNum("wf-months"), start:val("wf-start")||null},
       function(){ openTx(t.id); }, "Warranty saved");
@@ -3701,19 +3701,26 @@ function addMonths(iso, months){
   var last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day, last));
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 }
-/* The warranty belongs to the offer, once the client has agreed to it: its own months
-   (or the company's), counted from the day it was agreed (or a date set on the offer). */
+/* The warranty belongs to the offer: its own months (or the company's), counted from
+   delivery — the day it was all delivered, or its first delivery while part is still
+   to come — unless a start date is set on the offer. Nothing delivered: not started. */
+function firstDelivery(t){
+  var first=null;
+  (state.deliveries||[]).forEach(function(d){ if(d.transactionId===t.id && d.type!=="return" && d.date && (!first || d.date<first)) first=d.date; });
+  return first;
+}
 function txWarranty(t){
   var months = t.warrantyMonths!=null && t.warrantyMonths!=="" ? num(t.warrantyMonths) : num(state.settings.warrantyMonths);
-  var start = t.warrantyStart || t.agreementDate || t.invoiceDate || txDocDate(t);
+  var start = t.warrantyStart || t.deliveredDate || firstDelivery(t);
   var until = months && start ? addMonths(start, months) : null;
   var left = until ? -daysSince(until) : null;
   return {t:t, months:months, start:start, until:until, left:left, own:t.warrantyMonths!=null || !!t.warrantyStart,
-    state: !months ? "none" : (left<0 ? "out" : (left<=92 ? "soon" : "in"))};
+    state: !months ? "none" : (!start ? "waiting" : (left<0 ? "out" : (left<=92 ? "soon" : "in")))};
 }
-/* Every agreed offer and sales order (the newest version of each), newest first. */
+/* Every agreed offer and sales order that has been delivered (the newest version of each), newest first. */
 function warrantyRows(){
-  return sortBy(state.transactions.filter(function(t){ return isAgreed(t) && !isSuperseded(t); }).map(txWarranty), function(r){ return r.start||""; }, true);
+  return sortBy(state.transactions.filter(function(t){ return isAgreed(t) && !isSuperseded(t); }).map(txWarranty)
+    .filter(function(r){ return r.state!=="waiting"; }), function(r){ return r.start||""; }, true);
 }
 function itemsSummary(t){
   /* One entry per item, however many colour lines it was split into. */
@@ -3728,6 +3735,7 @@ function itemsSummary(t){
 }
 function warrantyPill(r){
   if(r.state==="none") return '<span class="pill neutral">No warranty</span>';
+  if(r.state==="waiting") return '<span class="pill neutral">Starts on delivery</span>';
   if(r.state==="out") return '<span class="pill bad">Ended</span>';
   var m=Math.floor(r.left/30.4);
   return '<span class="pill '+(r.state==="soon"?"warn":"good")+'">'+(m>=1 ? m+" month"+(m>1?"s":"")+" left" : r.left+" day"+(r.left===1?"":"s")+" left")+'</span>';
