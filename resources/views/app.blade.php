@@ -142,6 +142,7 @@
           <button type="button" data-t="orders" data-need="purchasing">Purchase orders</button>
           <button type="button" data-t="suppliers" data-need="purchasing">Suppliers</button>
           <button type="button" data-t="deliver">To deliver</button>
+          <button type="button" data-t="printing">Printing</button>
           <button type="button" data-t="services">Services</button>
           <button type="button" data-t="sets">Offer sets</button>
         </div>
@@ -231,6 +232,31 @@
             <div class="panel"><div class="table-wrap"><table>
               <thead><tr><th>Set</th><th class="num">Rows</th><th>What is in it</th><th class="num">Used</th></tr></thead>
               <tbody id="sets-body"></tbody>
+            </table></div></div>
+          </div>
+        </div>
+
+        <div id="inv-pane-printing" hidden>
+          <div class="section">
+            <div class="section-head">
+              <div><h2>Covers to print</h2><p class="sub">Covers are kept blank and printed with each client's icons. Every agreed deal's covers, from the list to the printer and to the client. A blank cover leaves the shelf when it goes to the printer.</p></div>
+              <div class="segmented" id="pj-filter">
+                <button type="button" data-f="to_print" aria-pressed="true">To print</button>
+                <button type="button" data-f="at_printer">At the printer</button>
+                <button type="button" data-f="printed">Printed</button>
+                <button type="button" data-f="delivered">With the client</button>
+                <button type="button" data-f="wasted">Reprinted</button>
+              </div>
+            </div>
+            <div class="figures" id="pj-figs" style="margin-bottom:14px"></div>
+            <div class="tbl-tools">
+              <button class="btn sm" type="button" id="pj-sheet">Print the list for the printer</button>
+              <button class="btn sm primary" type="button" id="pj-bulk" hidden></button>
+              <span class="tiny faint" id="pj-picked"></span>
+            </div>
+            <div class="panel"><div class="table-wrap"><table>
+              <thead><tr><th style="width:1%"><input type="checkbox" id="pj-all" aria-label="Choose all" style="width:auto"></th><th>Deal</th><th>Item</th><th>Cover</th><th class="num">Qty</th><th>Room · icons</th><th>Step</th></tr></thead>
+              <tbody id="pj-body"></tbody>
             </table></div></div>
           </div>
         </div>

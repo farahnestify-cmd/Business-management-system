@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\OfferSetController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PurchaseOrderController;
 use App\Http\Controllers\Api\RecordController;
@@ -47,6 +48,10 @@ Route::middleware('auth')->group(function () {
             Route::post('transactions/{transaction}/refunds', [SalesController::class, 'refund']);
             Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
             Route::put('transactions/{transaction}/warranty', [SalesController::class, 'warranty']);
+            Route::post('transactions/{transaction}/print_jobs', [PrintJobController::class, 'generate']);
+            Route::put('print_jobs/{printJob}', [PrintJobController::class, 'update']);
+            Route::post('print_jobs/move', [PrintJobController::class, 'move']);
+            Route::delete('print_jobs/{printJob}', [PrintJobController::class, 'destroy']);
             Route::post('offer_sets', [OfferSetController::class, 'store']);
             Route::put('offer_sets/{offerSet}', [OfferSetController::class, 'update']);
             Route::delete('offer_sets/{offerSet}', [OfferSetController::class, 'destroy']);

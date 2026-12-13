@@ -88,7 +88,14 @@ class Undo
                 ? [Base::lockForUpdate()->find($li->base_id), $li->base2_id ? Base::lockForUpdate()->find($li->base2_id) : null, Cover::lockForUpdate()->find($li->cover_id)]
                 : [Product::lockForUpdate()->find($li->product_id)];
             foreach (array_filter($parts) as $item) {
-                $item->increment('stock_on_hand', $delivery->qty);
+                // A cover comes back to the shelf only if the delivery took it from there.
+                $back = $item instanceof Cover && $delivery->cover_qty !== null ? $delivery->cover_qty : $delivery->qty;
+                if ($back > 0) {
+                    $item->increment('stock_on_hand', $back);
+                }
+            }
+            if ($li->kind === 'combo' && $delivery->cover_qty !== null && $delivery->qty > $delivery->cover_qty) {
+                $li->decrement('cover_prepared_used', $delivery->qty - $delivery->cover_qty);
             }
             $li->decrement('delivered_qty', $delivery->qty);
             $delivery->delete();

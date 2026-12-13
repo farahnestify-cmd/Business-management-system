@@ -11,6 +11,7 @@ class Cover extends StockItem
             'color' => (string) $this->color,
             'finish' => $this->finish,
             'priceAddOn' => (float) $this->price_add_on,
+            'design' => (string) $this->design,   // empty: a blank cover; otherwise a ready printed design
         ];
     }
 }

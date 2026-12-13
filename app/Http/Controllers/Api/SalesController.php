@@ -492,21 +492,34 @@ class SalesController extends Controller
 
                     continue;
                 }
-                $parts = $li->kind === 'combo'
-                    ? [$load(Base::class, $li->base_id), $load(Base::class, $li->base2_id), $load(Cover::class, $li->cover_id)]
-                    : [$load(Product::class, $li->product_id)];
-                $parts = array_filter($parts);
+                $bases = $li->kind === 'combo'
+                    ? array_filter([$load(Base::class, $li->base_id), $load(Base::class, $li->base2_id)])
+                    : array_filter([$load(Product::class, $li->product_id)]);
+                $cover = $li->kind === 'combo' ? $load(Cover::class, $li->cover_id) : null;
+                // Covers already printed for this line (taken from the shelf when they went to the
+                // printer) go out without taking another from the shelf.
+                $prepared = $li->kind === 'combo' ? max(0, $li->cover_prepared - $li->cover_prepared_used) : 0;
+                $limits = array_map(fn ($m) => max(0, $m->stock_on_hand), $bases);
+                if ($cover) {
+                    $limits[] = max(0, $cover->stock_on_hand) + $prepared;
+                }
                 // A base + cover pair can only go out as many times as the scarcer half allows.
-                $take = $parts ? min($left, ...array_map(fn ($m) => max(0, $m->stock_on_hand), $parts)) : 0;
+                $take = ($bases || $cover) && $limits ? min($left, ...$limits) : 0;
 
                 if ($take > 0) {
-                    foreach ($parts as $m) {
+                    foreach ($bases as $m) {
                         $m->stock_on_hand -= $take;
                     }
+                    $fromPrinted = min($take, $prepared);
+                    if ($cover) {
+                        $cover->stock_on_hand -= $take - $fromPrinted;
+                    }
+                    $li->cover_prepared_used += $fromPrinted;
                     $li->delivered_qty += $take;
                     $li->save();
                     $round[] = Delivery::create([
                         'transaction_id' => $tx->id, 'transaction_item_id' => $li->id, 'qty' => $take,
+                        'cover_qty' => $cover ? $take - $fromPrinted : null,
                         'delivered_on' => now()->toDateString(), 'user_id' => auth()->id(),
                     ]);
                     $handed[] = ['name' => $li->name, 'qty' => $take];
@@ -570,10 +583,17 @@ class SalesController extends Controller
                 if ($row['qty'] > $li->delivered_qty) {
                     throw ValidationException::withMessages(["items.$i.qty" => 'Only '.$li->delivered_qty.' of '.$li->name.' is with the client.']);
                 }
+                // A printed cover that comes back is still this client's printed cover: it goes back
+                // to the line's prepared covers, not onto the shelf as a blank one.
+                $printedBack = $li->kind === 'combo' ? min($row['qty'], $li->cover_prepared_used) : 0;
                 foreach ($this->stockParts($li) as $m) {
-                    $m->stock_on_hand += $row['qty'];
-                    $m->save();
+                    $back = $m instanceof Cover ? $row['qty'] - $printedBack : $row['qty'];
+                    if ($back > 0) {
+                        $m->stock_on_hand += $back;
+                        $m->save();
+                    }
                 }
+                $li->cover_prepared_used -= $printedBack;
                 $li->delivered_qty -= $row['qty'];
                 if ($row['outcome'] === 'remove') {
                     $li->qty -= $row['qty'];

@@ -51,6 +51,8 @@ class TransactionItem extends Model
             $row['base2Id'] = self::sid($this->base2_id);
             $row['coverId'] = self::sid($this->cover_id);
             $row['coverType'] = (string) $this->cover_type;
+            $row['coverPrepared'] = (int) $this->cover_prepared;
+            $row['coverPreparedUsed'] = (int) $this->cover_prepared_used;
         } else {
             $row['productId'] = self::sid($this->product_id);
         }

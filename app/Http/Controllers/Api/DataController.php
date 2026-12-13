@@ -28,13 +28,13 @@ class DataController extends Controller
     /** Parents before children, so a restore can insert in this order. */
     private const TABLES = [
         'company_settings', 'currencies', 'price_tiers', 'cover_types', 'product_categories', 'clients', 'products', 'bases', 'covers', 'services', 'offer_sets', 'suppliers', 'employees', 'projects',
-        'transactions', 'transaction_items', 'payments', 'payment_milestones', 'deliveries', 'service_requests',
+        'transactions', 'transaction_items', 'payments', 'payment_milestones', 'deliveries', 'print_jobs', 'service_requests',
         'purchase_orders', 'purchase_order_lines', 'expenses', 'payroll_payments', 'deleted_records',
     ];
 
     /** Columns that point at login accounts; accounts are not part of a restore. */
     private const USER_COLUMNS = [
-        'transactions' => ['created_by', 'cancelled_by'], 'deliveries' => ['user_id'], 'service_requests' => ['created_by'], 'deleted_records' => ['deleted_by'],
+        'transactions' => ['created_by', 'cancelled_by'], 'deliveries' => ['user_id'], 'service_requests' => ['created_by'], 'print_jobs' => ['created_by'], 'deleted_records' => ['deleted_by'],
     ];
 
     /** The copies kept on the server, and how often an automatic one is made. */

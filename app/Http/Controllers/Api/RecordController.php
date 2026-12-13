@@ -76,6 +76,7 @@ class RecordController extends Controller
                 'line' => ['line', 'nullable|string|max:40'],
                 'color' => ['color', 'nullable|string|max:60'],
                 'finish' => ['finish', 'required|in:Glossy,Matte'],
+                'design' => ['design', 'nullable|string|max:160'],
                 'priceAddOn' => ['price_add_on', 'numeric|min:0'],
             ] + self::STOCK],
             'suppliers' => [Supplier::class, 'purchasing', $name + [

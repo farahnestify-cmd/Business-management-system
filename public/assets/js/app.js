@@ -267,7 +267,8 @@ function reservedFor(kind, id){
       if(kind==="product" && li.kind!=="combo" && li.productId===id) total+=left;
       if(kind==="base" && li.kind==="combo" && li.baseId===id) total+=left;
       if(kind==="base" && li.kind==="combo" && li.base2Id===id) total+=left;
-      if(kind==="cover" && li.kind==="combo" && li.coverId===id) total+=left;
+      /* Covers already printed for the line are not waiting on the shelf. */
+      if(kind==="cover" && li.kind==="combo" && li.coverId===id) total+=Math.max(0, left-coverPreparedLeft(li));
     });
   });
   return total;
@@ -281,6 +282,8 @@ function incomingFor(kind, id){
   return total;
 }
 function availableOf(kind, item){ return num(item.stockOnHand) - reservedFor(kind, item.id); }
+/* Covers printed for a line (or taken from the printed stock) that have not gone out yet. */
+function coverPreparedLeft(li){ return Math.max(0, num(li.coverPrepared)-num(li.coverPreparedUsed)); }
 function lineLeft(li){ return li.kind==="service" ? 0 : Math.max(0, num(li.qty)-num(li.deliveredQty)); }
 function deliveredSome(t){ return (t.lineItems||[]).some(function(li){ return num(li.deliveredQty)>0; }); }
 /* What a delivery would hand over now and what would still wait for stock.
@@ -296,9 +299,11 @@ function deliveryPlan(t){
   (t.lineItems||[]).forEach(function(li){
     var left=lineLeft(li); if(!left) return;
     if(needsColour(li)){ later.push({name:li.name+" (choose the cover colours)", qty:left, li:li}); return; }
-    var keys = li.kind==="combo" ? [onShelf("base",li.baseId), onShelf("cover",li.coverId)].concat(li.base2Id ? [onShelf("base",li.base2Id)] : []) : [onShelf("product",li.productId)];
-    var take=Math.min.apply(null, [left].concat(keys.map(function(k){ return shelf[k]; })));
+    var keys = li.kind==="combo" ? [onShelf("base",li.baseId)].concat(li.base2Id ? [onShelf("base",li.base2Id)] : []) : [onShelf("product",li.productId)];
+    var ck = li.kind==="combo" ? onShelf("cover",li.coverId) : null, prep = li.kind==="combo" ? coverPreparedLeft(li) : 0;
+    var take=Math.min.apply(null, [left].concat(keys.map(function(k){ return shelf[k]; })).concat(ck ? [shelf[ck]+prep] : []));
     keys.forEach(function(k){ shelf[k]-=take; });
+    if(ck) shelf[ck]-=Math.max(0, take-prep);
     if(take>0) now.push({name:li.name+(li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : ""), qty:take, li:li});
     if(left-take>0) later.push({name:li.name, qty:left-take, li:li});
   });
@@ -431,7 +436,7 @@ function api(method, path, body){
 function reload(){
   if(loading) return loading;
   loading = api("GET", "bootstrap").then(function(d){
-    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories","serviceRequests"].forEach(function(k){
+    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories","serviceRequests","printJobs"].forEach(function(k){
       state[k] = d[k] || [];
     });
     state.user = d.user;
@@ -538,7 +543,7 @@ function applyRole(){
   $("settings-link").textContent = can("settings",2) ? "Company settings" : "My account";
   if(!can("purchasing") && (state.tab.inventory==="orders" || state.tab.inventory==="suppliers")){
     state.tab.inventory="stock";
-    ["stock","orders","suppliers","deliver","services","sets"].forEach(function(k){ $("inv-pane-"+k).hidden = k!=="stock"; });
+    ["stock","orders","suppliers","deliver","services","sets","printing"].forEach(function(k){ $("inv-pane-"+k).hidden = k!=="stock"; });
     $("inv-tabs").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.t==="stock")); });
   }
   if(state.view && !viewAllowed(state.view)) setView(homeView()); else syncPrimary();
@@ -636,6 +641,7 @@ wireSegmented("inv-tabs", function(v){
   $("inv-pane-orders").hidden = v!=="orders";
   $("inv-pane-suppliers").hidden = v!=="suppliers";
   $("inv-pane-deliver").hidden = v!=="deliver";
+  $("inv-pane-printing").hidden = v!=="printing";
   $("inv-pane-services").hidden = v!=="services";
   $("inv-pane-sets").hidden = v!=="sets";
   syncInventoryAction(); renderInventory();
@@ -916,6 +922,18 @@ function buildQueue(){
         detail:t.refNo+" · due "+fmtDate(m.dueDate)+" · "+late+" day"+(late>1?"s":"")+" late", value:inCur(t,m.amount),
         go:function(){ setView("sales"); openTx(t.id); }});
     });
+  });
+  /* Covers to print: deals agreed whose covers are not on their way yet, and batches long at the printer. */
+  if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && (t.status==="Agreement" || t.status==="Invoiced"); }).forEach(function(t){
+    var waiting=sum(dealJobs(t).filter(function(j){ return j.status==="to_print"; }), function(j){ return num(j.qty); }) + unlistedCovers(t);
+    if(waiting>0) items.push({sev:"info", area:"inventory", title:waiting+" cover"+(waiting>1?"s":"")+" to print for "+t.clientName,
+      detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the list, not sent"), go:function(){ setView("sales"); openTx(t.id); }});
+  });
+  if(can("sales")) (state.printJobs||[]).forEach(function(j){
+    var t=byId(state.transactions, j.transactionId), d=j.sentOn ? daysSince(j.sentOn) : null;
+    if(j.status!=="at_printer" || !t || !isLive(t) || d==null || d<5) return;
+    items.push({sev:"warn", area:"inventory", title:num(j.qty)+" covers at the printer for "+d+" days",
+      detail:t.clientName+" · "+rootRefOf(t)+" · "+j.itemName, go:function(){ setView("inventory"); var b=$("inv-tabs").querySelector('[data-t="printing"]'); if(b) b.click(); }});
   });
   /* Service requests left waiting. */
   if(can("service")) (state.serviceRequests||[]).forEach(function(r){
@@ -1278,6 +1296,7 @@ function openTxIn(id){
       (isAgreed(t) && txWarranty(t).start && txWarranty(t).months ? '<button class="btn sm" type="button" data-doc="Warranty Certificate">Warranty certificate</button>' : '')+
     '</div>'+
     deliveryLogHtml(t, false)+
+    dealPrintHtml(t)+
     ((t.status==="Agreement" || t.status==="Invoiced") && (t.lineItems||[]).some(needsColour) ?
       '<div class="panel" style="padding:12px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between">'+
         '<div class="tiny">The client agreed: choose the cover colours and how many of each, so the covers are reserved and can be delivered.</div>'+
@@ -1297,6 +1316,7 @@ function openTxIn(id){
   wireOfferProject(t);
   if($("tx-warranty")) $("tx-warranty").addEventListener("click", function(){ warrantyForm(t); });
   if($("tx-wa")) $("tx-wa").addEventListener("click", function(){ whatsappForm(clientById(t.clientId), t); });
+  wireDealPrint(t);
   if(!can("sales",2)){
     var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
     dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"]):not(#tx-wa)');
@@ -2807,7 +2827,7 @@ function renderInventory(){
 
   $("inv-covers").innerHTML = covers.length ? pageOf("covers", covers).map(function(c){
     return '<tr class="clickable" data-edit="cover:'+c.id+'">'+
-      '<td class="strong">'+dragHandle()+esc(c.name)+'</td><td class="tiny muted">'+esc(c.line||"")+'</td>'+
+      '<td class="strong">'+dragHandle()+esc(c.name)+(c.design ? '<div class="tiny faint" style="font-weight:400">printed · '+esc(c.design)+'</div>' : '')+'</td><td class="tiny muted">'+esc(c.line||"")+'</td>'+
       '<td class="tiny muted">'+esc(c.finish||"")+'</td>'+
       '<td class="num c-cost">'+(itemCost(c)>0?money(itemCost(c)):'<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+num(c.stockOnHand)+'</td><td class="num">'+reservedFor("cover",c.id)+'</td>'+
@@ -2825,7 +2845,7 @@ function renderInventory(){
       openStockItem(p[0], byId(list, p[1]));
     });
   });
-  renderOrders(); renderSuppliers(); renderToDeliver(); renderServices(); renderSets();
+  renderOrders(); renderSuppliers(); renderToDeliver(); renderServices(); renderSets(); renderPrinting();
 }
 function wireAddButtons(){
   document.querySelectorAll("[data-add]").forEach(function(b){
@@ -2940,6 +2960,7 @@ function editStock(kind, item){
     groups.push({fields:[
       {id:"f-color", label:"Colour", value:d.color},
       {id:"f-finish", label:"Finish", type:"select", options:["Glossy","Matte"], value:d.finish}]});
+    groups.push({fields:[{id:"f-design", label:"Printed design — leave empty for a blank cover", value:d.design||"", placeholder:"e.g. 2 gang · light, light"}]});
     groups.push({note:"The price a cover adds comes from its type (Inventory → Cover types), taken when Q or S is chosen in the offer."});
   } else {
     groups.push({fields:[
@@ -3026,7 +3047,7 @@ function editStock(kind, item){
     };
 
     if(kind==="cover"){
-      data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish");
+      data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish"); data.design=val("f-design")||null;
     } else {
       if(kind==="base") data.line=val("f-line"); else data.category=val("f-category");
       data.dealerPriceWB=valNum("f-dwb"); data.endUserPriceWB=valNum("f-ewb");
@@ -3792,6 +3813,156 @@ function editClient(c){
       function(){ toast("Contact saved"); });
   }, isNew ? null : function(){ remove("clients", c.id, c.name); });
 }
+
+/* ============================================================
+   COVER PRINTING: blank covers printed with each client's icons,
+   from the deal's list to the printer and to the client
+   ============================================================ */
+var PJ_STEP={to_print:["To print","warn"], at_printer:["At the printer","info"], printed:["Printed","good"], delivered:["With the client","neutral"], wasted:["Reprinted","bad"]};
+function pjPill(j){ var s=PJ_STEP[j.status]||[j.status,"neutral"]; return '<span class="pill '+s[1]+'">'+s[0]+'</span>'; }
+function pjCover(j){
+  var c=coverById(j.coverId), r=coverById(j.readyCoverId);
+  return (c ? c.name : "—")+(r ? " · from printed stock: "+r.name : "");
+}
+function dealJobs(t){ return (state.printJobs||[]).filter(function(j){ return j.transactionId===t.id; }); }
+/* Base lines with their colour chosen whose covers are not all on the print list yet. */
+function unlistedCovers(t){
+  var listed={};
+  dealJobs(t).forEach(function(j){ if(j.status!=="wasted") listed[j.lineId]=(listed[j.lineId]||0)+num(j.qty); });
+  return sum((t.lineItems||[]).filter(function(li){ return li.kind==="combo" && li.coverId; }), function(li){ return Math.max(0, num(li.qty)-(listed[li.id]||0)); });
+}
+/* On a deal: its covers to print. */
+function dealPrintHtml(t){
+  if(!isAgreed(t) || !(t.lineItems||[]).some(function(li){ return li.kind==="combo"; })) return "";
+  var jobs=dealJobs(t).filter(function(j){ return j.status!=="wasted"; }), more=unlistedCovers(t);
+  return '<div class="section"><p class="eyebrow">Covers to print</p>'+
+    (jobs.length ? '<div class="panel"><div class="table-wrap"><table><tbody>'+jobs.map(function(j){
+      return '<tr class="clickable" data-pj="'+j.id+'"><td>'+esc(j.itemName)+'<div class="tiny faint">'+esc(pjCover(j))+'</div></td>'+
+        '<td class="num">'+num(j.qty)+'</td><td class="tiny">'+esc([j.room, j.note].filter(Boolean).join(" · ") || "—")+'</td><td>'+pjPill(j)+'</td></tr>';
+    }).join("")+'</tbody></table></div></div>' : '')+
+    (can("sales",2) && more ? '<div style="margin-top:8px"><button class="btn sm" type="button" id="tx-print">'+(jobs.length ? "Add the "+more+" more to the print list" : "Make the print list ("+more+" covers)")+'</button></div>' : '')+
+    (!jobs.length && !more ? '<p class="tiny muted">Choose the cover colours first: the print list is made from them.</p>' : '')+
+  '</div>';
+}
+function wireDealPrint(t){
+  if($("tx-print")) $("tx-print").addEventListener("click", function(){
+    send("POST", "transactions/"+t.id+"/print_jobs", null, function(){ openTx(t.id); }, "Added to the print list");
+  });
+  $("drawer-body").querySelectorAll("[data-pj]").forEach(function(r){
+    r.addEventListener("click", function(){ printJobForm(byId(state.printJobs, r.dataset.pj)); });
+  });
+}
+function pjMove(ids, action, extra, msg, done){
+  send("POST", "print_jobs/move", Object.assign({ids:ids.map(Number), action:action}, extra||{}), done||null, msg);
+}
+/* One line of the print list: its room and icons, and what happens to it next. */
+function printJobForm(j){
+  if(!j) return;
+  var t=byId(state.transactions, j.transactionId), blank=coverById(j.coverId);
+  var ready=state.covers.filter(function(c){ return c.design && (!blank || c.line===blank.line); });
+  var groups=[
+    {html:'<p class="tiny" style="margin:0">'+esc((t ? rootRefOf(t)+" · "+(t.clientName||"") : ""))+' · '+esc(j.itemName)+' · '+esc(pjCover(j))+' · '+pjPill(j)+
+      (j.reprintReason ? '<br><span class="muted">Reprint: '+esc(j.reprintReason)+'</span>' : '')+'</p>'},
+    {fields:[{id:"pj-room", label:"Room", value:j.room||""},
+             j.status==="to_print" ? {id:"pj-qty", label:"How many (split: the rest stays on the list)", type:"number", step:"1", value:num(j.qty)} : null]},
+    {fields:[{id:"pj-note", label:"Icons on each cover, and any difference from the base", type:"textarea", value:j.note||""}]}
+  ];
+  if(j.status==="to_print" && ready.length) groups.push({fields:[{id:"pj-ready", label:"Or take ready printed covers instead", type:"select", value:"",
+    options:[{value:"", label:"— print them —"}].concat(ready.map(function(c){ return {value:c.id, label:c.name+" · "+c.design+" · "+num(c.stockOnHand)+" in stock"}; }))}]});
+  var next={to_print:["send","Sent to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[j.status];
+  groups.push({html:'<div style="display:flex; gap:8px; flex-wrap:wrap">'+
+    (next ? '<button class="btn sm primary" type="button" id="pj-next">'+next[1]+'</button>' : '')+
+    (j.status==="at_printer" || j.status==="printed" || j.status==="delivered" ? '<button class="btn sm" type="button" id="pj-reprint">Reprint…</button>' : '')+
+    '</div>'});
+  openForm("Cover to print", groups, function(){
+    var data={room:val("pj-room")||null, note:val("pj-note")||null};
+    if($("pj-qty")) data.qty=valNum("pj-qty")||num(j.qty);
+    var pick=$("pj-ready") ? val("pj-ready") : "";
+    send("PUT", "print_jobs/"+j.id, data, function(){
+      /* After the save has fully finished, so the next step is not refused as a double click. */
+      if(pick) setTimeout(function(){ pjMove([j.id], "stock", {readyCoverId:Number(pick)}, "Taken from the printed stock", refreshAfterPrint(j)); }, 0);
+      else refreshAfterPrint(j)();
+    }, pick ? null : "Saved");
+  }, j.status==="to_print" ? function(){
+    if(!window.confirm("Take this line off the print list?")) return;
+    send("DELETE", "print_jobs/"+j.id, null, function(){ closeForm(); refreshAfterPrint(j)(); }, "Taken off the list");
+  } : null);
+  if($("pj-next")) $("pj-next").addEventListener("click", function(){ closeForm(); pjMove([j.id], next[0], null, next[1], refreshAfterPrint(j)); });
+  if($("pj-reprint")) $("pj-reprint").addEventListener("click", function(){ reprintForm(j); });
+}
+function reprintForm(j){
+  openForm("Reprint · "+j.itemName, [
+    {fields:[{id:"rp-reason", label:"Why (the client changed it, printed wrong…)", value:""}]},
+    {fields:[{id:"rp-note", label:"Icons for the new print", type:"textarea", value:j.note||""}]},
+    {note:"The "+num(j.qty)+" covers printed are counted as lost, and a new line goes on the list to print."}
+  ], function(){
+    pjMove([j.id], "reprint", {reason:val("rp-reason")||null, note:val("rp-note")||null}, "Back on the list to print", refreshAfterPrint(j));
+  });
+}
+function refreshAfterPrint(j){ return function(){ if(!$("drawer-overlay").hidden && j.transactionId) openTx(j.transactionId); }; }
+/* Inventory → Printing: every deal's covers, step by step; several can be moved at once. */
+var pjF="to_print", pjPicked={};
+function renderPrinting(){
+  var all=state.printJobs||[], live=function(t){ return t && isLive(t); };
+  var count=function(s){ return sum(all.filter(function(j){ return j.status===s && live(byId(state.transactions,j.transactionId)); }), function(j){ return num(j.qty); }); };
+  var wasted=sum(all.filter(function(j){ return j.status==="wasted"; }), function(j){ return num(j.qty); });
+  $("pj-figs").innerHTML=figure("To print", String(count("to_print")))+figure("At the printer", String(count("at_printer")))+
+    figure("Printed, not delivered", String(count("printed")))+figure("Lost to reprints", String(wasted));
+  var rows=sortBy(all.filter(function(j){ return j.status===pjF; }), function(j){ return (coverById(j.coverId)||{}).name||""; });
+  Object.keys(pjPicked).forEach(function(id){ if(!rows.some(function(j){ return j.id===id; })) delete pjPicked[id]; });
+  $("pj-body").innerHTML = rows.length ? rows.map(function(j){
+    var t=byId(state.transactions, j.transactionId);
+    return '<tr class="clickable" data-pj="'+j.id+'"><td><input type="checkbox" data-pick="'+j.id+'" style="width:auto"'+(pjPicked[j.id]?" checked":"")+(pjF==="delivered"||pjF==="wasted"||!can("sales",2)?" disabled":"")+'></td>'+
+      '<td><span class="mono">'+esc(t ? rootRefOf(t) : "")+'</span><div class="tiny faint">'+esc(t ? t.clientName||"" : "")+'</div></td>'+
+      '<td>'+esc(j.itemName)+'</td><td class="tiny">'+esc(pjCover(j))+'</td><td class="num">'+num(j.qty)+'</td>'+
+      '<td class="tiny">'+esc([j.room, j.note].filter(Boolean).join(" · ") || "—")+(j.reprintReason ? '<div class="faint">reprint: '+esc(j.reprintReason)+'</div>' : '')+'</td>'+
+      '<td>'+pjPill(j)+(j.sentOn && j.status==="at_printer" ? '<div class="tiny faint">since '+fmtDate(j.sentOn)+'</div>' : '')+'</td></tr>';
+  }).join("") : emptyRow(7, pjF==="to_print" ? "Nothing waiting to be printed." : "Nothing here.");
+  var bulk={to_print:["send","Send to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[pjF];
+  var picked=Object.keys(pjPicked);
+  $("pj-bulk").hidden = !bulk || !picked.length; if(bulk) $("pj-bulk").textContent = bulk[1]+" ("+picked.length+")";
+  $("pj-picked").textContent = picked.length ? picked.length+" chosen" : "";
+  $("pj-all").checked = rows.length>0 && picked.length===rows.length; $("pj-all").disabled = !bulk || !can("sales",2);
+  $("pj-body").querySelectorAll("[data-pj]").forEach(function(r){
+    r.addEventListener("click", function(e){
+      var box=e.target.closest("[data-pick]");
+      if(box){ if(box.checked) pjPicked[box.dataset.pick]=true; else delete pjPicked[box.dataset.pick]; renderPrinting(); return; }
+      printJobForm(byId(state.printJobs, r.dataset.pj));
+    });
+  });
+}
+wireSegmented("pj-filter", function(v){ pjF=v; pjPicked={}; renderPrinting(); });
+$("pj-all").addEventListener("change", function(){
+  pjPicked={}; if(this.checked) (state.printJobs||[]).filter(function(j){ return j.status===pjF; }).forEach(function(j){ pjPicked[j.id]=true; });
+  renderPrinting();
+});
+$("pj-bulk").addEventListener("click", function(){
+  var bulk={to_print:["send","Sent to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[pjF];
+  var ids=Object.keys(pjPicked); if(!bulk || !ids.length) return;
+  pjMove(ids, bulk[0], null, bulk[1], function(){ pjPicked={}; });
+});
+/* A sheet for the printer: what to print, grouped by cover (type and colour). */
+$("pj-sheet").addEventListener("click", function(){
+  var jobs=(state.printJobs||[]).filter(function(j){ return j.status==="to_print" && isLive(byId(state.transactions,j.transactionId)||{}); });
+  if(!jobs.length){ toast("Nothing to print right now"); return; }
+  var groups={};
+  jobs.forEach(function(j){ var k=(coverById(j.coverId)||{}).name||"—"; (groups[k]=groups[k]||[]).push(j); });
+  var html='<!doctype html><html><head><meta charset="utf-8"><title>Covers to print · '+esc(fmtDate(todayISO()))+'</title>'+
+    '<style>body{font:13px/1.45 system-ui,sans-serif;color:#1E1F20;margin:28px} h1{font-size:18px;margin:0 0 2px} .sub{color:#6C6D6F;margin:0 0 18px}'+
+    'h2{font-size:14px;margin:20px 0 6px} table{width:100%;border-collapse:collapse} th,td{border-bottom:1px solid #DDD;padding:6px 8px;text-align:left;vertical-align:top}'+
+    'th{font-size:11px;color:#6C6D6F;text-transform:uppercase;letter-spacing:.06em} td.n{text-align:center;width:50px} .tot{color:#6C6D6F;font-weight:400}</style></head><body>'+
+    '<h1>'+esc(state.settings.name||"nestify")+' · covers to print</h1><p class="sub">'+esc(fmtDate(todayISO()))+' · '+sum(jobs,function(j){ return num(j.qty); })+' covers</p>'+
+    Object.keys(groups).sort().map(function(k){
+      var g=groups[k];
+      return '<h2>'+esc(k)+' <span class="tot">· '+sum(g,function(j){ return num(j.qty); })+'</span></h2><table><thead><tr><th>Deal</th><th>Client</th><th>Item</th><th>Room</th><th>Icons</th><th class="n">Qty</th></tr></thead><tbody>'+
+        g.map(function(j){ var t=byId(state.transactions,j.transactionId)||{};
+          return '<tr><td>'+esc(rootRefOf(t))+'</td><td>'+esc(t.clientName||"")+'</td><td>'+esc(j.itemName)+'</td><td>'+esc(j.room||"")+'</td><td>'+esc(j.note||"")+'</td><td class="n">'+num(j.qty)+'</td></tr>'; }).join("")+
+        '</tbody></table>';
+    }).join("")+'</body></html>';
+  var w=window.open("", "_blank");
+  if(!w){ toast("Allow pop-ups for this site to print the list", true); return; }
+  w.document.write(html); w.document.close(); w.focus(); setTimeout(function(){ w.print(); }, 300);
+});
 
 /* ============================================================
    WARRANTY: what each client received, until when it is covered,

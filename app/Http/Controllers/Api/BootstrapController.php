@@ -16,6 +16,7 @@ use App\Models\Expense;
 use App\Models\OfferSet;
 use App\Models\PayrollPayment;
 use App\Models\PriceTier;
+use App\Models\PrintJob;
 use App\Models\Project;
 use App\Models\Product;
 use App\Models\ProductCategory;
@@ -81,6 +82,7 @@ class BootstrapController extends Controller
             'covers' => $see('inventory', 'sales', 'purchasing', 'money', 'reports') ? $stock(Cover::orderBy('position')->orderBy('line')->orderBy('name')->get()) : [],
             'categories' => $api(ProductCategory::orderBy('name')->get()),
             'transactions' => $deals,
+            'printJobs' => $see('sales', 'inventory') ? $api(PrintJob::orderBy('id')->get()) : [],
             'serviceRequests' => $see('service') ? $api(ServiceRequest::with('creator')->orderByDesc('opened_on')->orderByDesc('id')->get()) : [],
             'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),
