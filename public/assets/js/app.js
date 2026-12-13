@@ -209,8 +209,9 @@ function txVat(tx){ return txNet(tx) * (num(tx.vatPct)/100); }
 function txTotal(tx){ return txNet(tx) + txVat(tx); }
 /* What one unit of a line really sells for, after the discount on the total. */
 function netUnit(tx, li){ return num(li.unitPrice) * (li.kind==="service" ? 1 : 1-num(tx.discountPct)); }
+/* Money actually received: a bounced cheque is left out (the client owes it again). */
 function normalizedPayments(tx){
-  if(tx.payments && tx.payments.length) return tx.payments.slice();
+  if(tx.payments && tx.payments.length) return tx.payments.filter(function(p){ return p.chequeStatus!=="bounced"; });
   var out=[];
   if(num(tx.downPayment)>0) out.push({date:tx.quotationDate||todayISO(), amount:num(tx.downPayment), method:"Cash", type:"Down Payment"});
   if(num(tx.otherPayments)>0) out.push({date:tx.agreementDate||tx.invoiceDate||tx.quotationDate||todayISO(), amount:num(tx.otherPayments), method:"Cash", type:"Balance Payment"});
@@ -617,6 +618,13 @@ function wireSegmented(id, onPick){
 }
 wireSegmented("sales-filter", function(v){ state.filters.sales=v; renderSales(); });
 $("so-new").addEventListener("click", function(){ openSalesOrder(null); });
+/* Paid now by cheque: its details go in the cheque book. */
+function syncOfferCheque(){
+  var on=val("of-method")==="Cheque" && !$("of-method-wrap").hidden && valNum("of-paid")>0;
+  document.querySelectorAll(".of-cq").forEach(function(f){ f.hidden=!on; });
+}
+$("of-method").addEventListener("change", syncOfferCheque);
+$("of-paid").addEventListener("input", syncOfferCheque);
 wireSegmented("contacts-filter", function(v){ state.filters.contacts=v; renderContacts(); });
 wireSegmented("projects-filter", function(v){ state.filters.projects=v; renderProjects(); });
 wireSegmented("ledger-filter", function(v){ state.filters.ledger=v; renderLedger(); });
@@ -630,11 +638,13 @@ wireSegmented("inv-tabs", function(v){
   $("inv-pane-sets").hidden = v!=="sets";
   syncInventoryAction(); renderInventory();
 });
+function openMoneyTab(v){ var b=$("money-tabs").querySelector('[data-t="'+v+'"]'); if(b) b.click(); }
 wireSegmented("money-tabs", function(v){
   state.tab.money=v;
   $("money-pane-pl").hidden = v!=="pl";
   $("money-pane-expenses").hidden = v!=="expenses";
   $("money-pane-ledger").hidden = v!=="ledger";
+  $("money-pane-cheques").hidden = v!=="cheques";
   renderMoney();
 });
 
@@ -904,6 +914,21 @@ function buildQueue(){
         go:function(){ setView("sales"); openTx(t.id); }});
     });
   });
+  /* Cheques: to deposit when their day comes, and any that bounced while the money is still owed. */
+  if(can("money")) allCheques().forEach(function(c){
+    var p=c.p, t=c.t, s=p.chequeStatus||"received";
+    if(s==="received" && p.chequeDue && daysSince(p.chequeDue)>=-2){
+      var d=daysSince(p.chequeDue);
+      items.push({sev:"warn", area:"money", title:"Deposit the cheque from "+t.clientName,
+        detail:(p.chequeNo ? "No. "+p.chequeNo+" · " : "")+(p.chequeBank ? p.chequeBank+" · " : "")+(d>0 ? "could be cashed "+d+" day"+(d>1?"s":"")+" ago" : (d===0 ? "can be cashed today" : "can be cashed on "+fmtDate(p.chequeDue))),
+        value:inCur(t,p.amount), go:function(){ setView("money"); openMoneyTab("cheques"); }});
+    }
+    if(s==="bounced" && isLive(t) && txBalance(t)>0.004){
+      items.push({sev:"bad", area:"money", title:"Bounced cheque — "+t.clientName+" owes "+inCur(t,txBalance(t)),
+        detail:t.refNo+(p.chequeNo ? " · cheque No. "+p.chequeNo : "")+" bounced "+fmtDate(p.chequeStatusDate||p.date),
+        value:inCur(t,p.amount), go:function(){ setView("sales"); openTx(t.id); }});
+    }
+  });
   state.transactions.filter(function(t){ return refundDue(t)>0.004; }).forEach(function(t){
     items.push({sev:"bad", area:"sales", title:"Refund "+money(refundDue(t))+" to "+t.clientName,
       detail:t.refNo+(t.status==="Cancelled" ? " · cancelled after payment" : " · paid more than the total"), value:money(refundDue(t)),
@@ -1151,7 +1176,7 @@ function openTx(id){
 }
 function openTxIn(id){
   var t=byId(state.transactions,id); if(!t) return;
-  var pays=normalizedPayments(t);
+  var pays=(t.payments && t.payments.length) ? t.payments.slice() : normalizedPayments(t);
   var live=isLive(t), due=refundDue(t), owed=live ? Math.max(0, txBalance(t)) : 0;
   var plan=t.status==="Invoiced" ? deliveryPlan(t) : {now:[], later:[]};
   var showDelivered=t.status==="Invoiced" || t.status==="Delivered";
@@ -1201,7 +1226,10 @@ function openTxIn(id){
       }).join("")+'</tbody></table></div></div></div>' : '')+
     '<div class="section"><p class="eyebrow">Payments</p><div class="panel"><div class="table-wrap"><table><tbody>'+
       (pays.length ? pays.map(function(p){
-        return '<tr><td>'+fmtDate(p.date)+'</td><td>'+esc(p.type||"Payment")+'</td><td>'+esc(p.method||"")+'</td><td class="num">'+money(p.amount)+'</td>'+
+        var bounced=p.chequeStatus==="bounced";
+        return '<tr'+(p.method==="Cheque" && p.id ? ' class="clickable" data-cheque="'+p.id+'" title="Cheque details"' : '')+'><td>'+fmtDate(p.date)+'</td><td>'+esc(p.type||"Payment")+'</td>'+
+          '<td>'+esc(p.method||"")+(p.method==="Cheque" ? '<div class="tiny faint">'+esc(chequeLine(p))+'</div>' : '')+'</td>'+
+          '<td class="num"'+(bounced?' style="text-decoration:line-through; color:var(--text-3)"':'')+'>'+money(p.amount)+(p.method==="Cheque" ? '<div>'+chequePill(p)+'</div>' : '')+'</td>'+
           (can("money",2) && p.id ? '<td style="width:1%"><button class="btn quiet sm" type="button" data-delpay="'+p.id+'" aria-label="Delete payment">×</button></td>' : '')+'</tr>';
       }).join("") : emptyRow(4,"Nothing received yet."))+
     '</tbody></table></div></div></div>'+
@@ -1210,7 +1238,13 @@ function openTxIn(id){
       '<div class="field"><label for="tx-amt">'+(due>0.004 ? "Refund to client" : "Log a payment")+'</label><input id="tx-amt" type="number" min="0" step="0.01" value="'+(due>0.004 ? due : owed).toFixed(2)+'" class="mono"></div>'+
       '<div class="field"><label for="tx-meth">Method</label><select id="tx-meth"><option>Cash</option><option>Bank Transfer</option><option>Cheque</option></select></div>'+
       '<div class="field"><label>&nbsp;</label><button class="btn" type="button" id="tx-pay">'+(due>0.004 ? "Record refund" : "Record")+'</button></div>'+
-    '</div>' : '')+
+    '</div>'+
+    /* A cheque: its number, bank and the date it can be cashed, kept in the cheque book. */
+    '<div class="grid g3" id="tx-cheque" hidden>'+
+      '<div class="field"><label for="tx-cq-no">Cheque number</label><input id="tx-cq-no" type="text" class="mono"></div>'+
+      '<div class="field"><label for="tx-cq-bank">Bank</label><input id="tx-cq-bank" type="text" list="cq-banks"></div>'+
+      '<div class="field"><label for="tx-cq-due">Can be cashed on</label><input id="tx-cq-due" type="date" class="mono"></div>'+
+    '</div>'+bankList() : '')+
     '<div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px">'+
       (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
       (t.status==="Quotation" ? '<button class="btn quiet sm" type="button" id="tx-edit">Edit</button>' : '')+
@@ -1268,8 +1302,12 @@ function openTxIn(id){
       return;
     }
     if(amt>owed+0.004){ toast("That is more than the "+inCur(t,owed)+" still owed", true); return; }
-    send("POST", "transactions/"+t.id+"/payments", {amount:amt, method:val("tx-meth"), date:todayISO()},
+    send("POST", "transactions/"+t.id+"/payments", Object.assign({amount:amt, method:val("tx-meth"), date:todayISO()}, chequeInputs("tx")),
       function(){ closeDrawer(); }, "Payment recorded");
+  });
+  if($("tx-meth")) $("tx-meth").addEventListener("change", function(){ $("tx-cheque").hidden = val("tx-meth")!=="Cheque"; });
+  $("drawer-body").querySelectorAll("[data-cheque]").forEach(function(r){
+    r.addEventListener("click", function(e){ if(e.target.closest("[data-delpay]")) return; chequeForm(byId(t.payments, r.dataset.cheque), t); });
   });
   $("drawer-body").querySelectorAll("[data-delpay]").forEach(function(b){
     b.addEventListener("click", function(){
@@ -1289,7 +1327,7 @@ function openTxIn(id){
     b.addEventListener("click", function(){
       var m=byId(t.milestones||[], b.dataset.ms); if(!m) return;
       /* The method chosen in the payment box below applies to the stage too. */
-      send("POST", "transactions/"+t.id+"/milestones/"+m.id+"/pay", {method:$("tx-meth") ? val("tx-meth") : "Bank Transfer", date:todayISO()},
+      send("POST", "transactions/"+t.id+"/milestones/"+m.id+"/pay", Object.assign({method:$("tx-meth") ? val("tx-meth") : "Bank Transfer", date:todayISO()}, $("tx-meth") ? chequeInputs("tx") : {}),
         function(){ openTx(t.id); }, inCur(t,m.amount)+" recorded for "+m.label);
     });
   });
@@ -1374,6 +1412,7 @@ function openComposer(tx, mode){
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = !!src;
   $("of-date").value = mode==="edit" ? txDocDate(src) : todayISO();
   $("of-paid").value=0;
+  ["of-cq-no","of-cq-bank","of-cq-due"].forEach(function(id){ $(id).value=""; }); syncOfferCheque();
   $("of-notes").value = src ? (src.notes||"") : "";
   $("of-site").value = src ? (src.site||"") : "";
   $("of-table-title").value = src ? (src.tableTitle||"") : "";
@@ -2092,7 +2131,7 @@ $("of-save").addEventListener("click", function(){
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
     site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"),
     salesOrder:isOrder,
-    paid:paid, method:val("of-method"), setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
+    paid:paid, method:val("of-method"), chequeNo:val("of-cq-no")||null, chequeBank:val("of-cq-bank")||null, chequeDue:val("of-cq-due")||null, setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
     milestones:(state.offer.milestones||[]).filter(function(m){ return num(m.amount)>0; })
       .map(function(m){ return {label:m.label, amount:num(m.amount), dueDate:m.dueDate||null}; }),
@@ -3596,6 +3635,98 @@ function editClient(c){
 }
 
 /* ============================================================
+   CHEQUE BOOK: every cheque a client gave, until it is cleared or bounces
+   ============================================================ */
+var CHEQUE_LABEL={received:"In hand", deposited:"Deposited", cleared:"Cleared", bounced:"Bounced"};
+function chequePill(p){
+  var s=p.chequeStatus||"received", m={received:"warn", deposited:"info", cleared:"good", bounced:"bad"};
+  return '<span class="pill '+m[s]+'">'+CHEQUE_LABEL[s]+'</span>';
+}
+function chequeLine(p){
+  return [p.chequeNo ? "No. "+p.chequeNo : "", p.chequeBank||"", p.chequeDue ? "cash on "+fmtDate(p.chequeDue) : ""].filter(Boolean).join(" · ") || "details not filled in";
+}
+/* The banks already used, offered as you type. */
+function bankList(){
+  var seen={}, out=[];
+  allCheques().forEach(function(c){ var b=(c.p.chequeBank||"").trim(); if(b && !seen[b.toLowerCase()]){ seen[b.toLowerCase()]=1; out.push(b); } });
+  return '<datalist id="cq-banks">'+out.map(function(b){ return '<option value="'+esc(b)+'">'; }).join("")+'</datalist>';
+}
+function chequeInputs(prefix){
+  var meth=$(prefix==="of" ? "of-method" : "tx-meth");
+  if(!meth || meth.value!=="Cheque") return {};
+  return {chequeNo:val(prefix+"-cq-no")||null, chequeBank:val(prefix+"-cq-bank")||null, chequeDue:val(prefix+"-cq-due")||null};
+}
+/* Every cheque payment, with its deal. */
+function allCheques(){
+  var out=[];
+  state.transactions.forEach(function(t){
+    (t.payments||[]).forEach(function(p){ if(p.method==="Cheque" && p.amount>0) out.push({p:p, t:t}); });
+  });
+  return out;
+}
+/* Fill in a cheque's details, or move it on: deposited, cleared, bounced. */
+function chequeForm(p, t){
+  if(!p) return;
+  var canMove=can("money",2), editable=can("sales",2) || canMove;
+  openForm("Cheque · "+(t.clientName||"")+" · "+inCur(t, p.amount), [
+    {fields:[{id:"cq-no", label:"Cheque number", value:p.chequeNo||""},
+             {id:"cq-bank", label:"Bank", value:p.chequeBank||""},
+             {id:"cq-due", label:"Can be cashed on", type:"date", value:p.chequeDue||""}]},
+    canMove ? {fields:[{id:"cq-status", label:"Where it stands", type:"select", value:p.chequeStatus||"received",
+      options:[{value:"received",label:"In hand"},{value:"deposited",label:"Deposited at the bank"},{value:"cleared",label:"Cleared — the money is in"},{value:"bounced",label:"Bounced — the client owes it again"}]}]} : null,
+    {html:bankList()},
+    {note:"Received "+fmtDate(p.date)+" for "+t.refNo+(p.chequeStatusDate && p.chequeStatus && p.chequeStatus!=="received" ? " · "+CHEQUE_LABEL[p.chequeStatus].toLowerCase()+" on "+fmtDate(p.chequeStatusDate) : "")+
+      ". A bounced cheque no longer counts as paid, so the balance comes back on the deal."}
+  ].filter(Boolean), function(){
+    var data={chequeNo:val("cq-no")||null, chequeBank:val("cq-bank")||null, chequeDue:val("cq-due")||null};
+    if(canMove) data.status=val("cq-status");
+    if(canMove && data.status==="bounced" && p.chequeStatus!=="bounced" && !window.confirm("Mark this cheque as bounced? "+inCur(t,p.amount)+" goes back on what "+t.clientName+" owes.")) return false;
+    send("PUT", "payments/"+p.id+"/cheque", data, function(){ if(state.view==="money") renderMoney(); }, data.status==="bounced" && p.chequeStatus!=="bounced" ? "Marked as bounced" : "Cheque saved");
+  });
+  $("cq-bank").setAttribute("list","cq-banks");
+  if(!editable) formReadOnly();
+}
+var chequeF="open";
+function renderCheques(){
+  var all=sortBy(allCheques(), function(c){ return c.p.chequeDue || c.p.date || ""; });
+  var open=all.filter(function(c){ var s=c.p.chequeStatus||"received"; return s==="received" || s==="deposited"; });
+  var soon=open.filter(function(c){ var d=c.p.chequeDue; return (c.p.chequeStatus||"received")==="received" && d && daysSince(d)>=-7; });
+  var bounced=all.filter(function(c){ return c.p.chequeStatus==="bounced"; });
+  var base=function(list){ return sum(list, function(c){ return toBase(c.t, c.p.amount); }); };
+  $("cheque-figs").innerHTML=
+    figure("Not cleared yet", money0(base(open))+' <span class="tiny faint">· '+open.length+'</span>')+
+    figure("To deposit within a week", money0(base(soon))+' <span class="tiny faint">· '+soon.length+'</span>')+
+    figure("Bounced", money0(base(bounced))+' <span class="tiny faint">· '+bounced.length+'</span>');
+  var rows=all.filter(function(c){
+    var s=c.p.chequeStatus||"received";
+    return chequeF==="all" || (chequeF==="open" ? (s==="received" || s==="deposited") : s===chequeF);
+  });
+  if(chequeF!=="open") rows=rows.reverse();
+  $("cheque-body").innerHTML = rows.length ? rows.map(function(c){
+    var p=c.p, t=c.t, s=p.chequeStatus||"received", late=p.chequeDue ? daysSince(p.chequeDue) : null;
+    var when = p.chequeDue ? fmtDate(p.chequeDue)+(s==="received" && late!=null ? '<div class="tiny '+(late>=0?'':'faint')+'" style="'+(late>=0?'color:var(--warn)':'')+'">'+(late>0 ? late+' day'+(late>1?'s':'')+' ago' : (late===0 ? 'today' : 'in '+(-late)+' day'+(late<-1?'s':'')))+'</div>' : '') : '<span class="faint">—</span>';
+    return '<tr class="clickable" data-cq="'+p.id+'" data-tx="'+t.id+'"><td class="mono">'+when+'</td>'+
+      '<td class="strong">'+esc(t.clientName||"")+'<div class="tiny faint mono">'+esc(t.refNo)+'</div></td>'+
+      '<td class="mono">'+esc(p.chequeNo||"—")+'<div class="tiny faint">'+esc(p.chequeBank||"")+'</div></td>'+
+      '<td class="num">'+inCur(t, p.amount)+'</td><td>'+chequePill(p)+'</td>'+
+      '<td style="text-align:right; white-space:nowrap">'+(can("money",2) ?
+        (s==="received" ? '<button class="btn sm" type="button" data-mv="deposited">Deposited</button>' : '')+
+        (s==="received" || s==="deposited" ? ' <button class="btn sm" type="button" data-mv="cleared">Cleared</button> <button class="btn quiet sm" type="button" data-mv="bounced">Bounced</button>' : '') : '')+
+      '</td></tr>';
+  }).join("") : emptyRow(6, chequeF==="open" ? "No cheques waiting. Every cheque received is cleared." : "No cheques here.");
+  $("cheque-body").querySelectorAll("[data-cq]").forEach(function(r){
+    var t=byId(state.transactions, r.dataset.tx), p=t && byId(t.payments||[], r.dataset.cq);
+    r.addEventListener("click", function(e){
+      var mv=e.target.closest("[data-mv]");
+      if(!mv) return chequeForm(p, t);
+      if(mv.dataset.mv==="bounced" && !window.confirm("Mark this cheque as bounced? "+inCur(t,p.amount)+" goes back on what "+t.clientName+" owes.")) return;
+      send("PUT", "payments/"+p.id+"/cheque", {status:mv.dataset.mv}, null, "Cheque "+CHEQUE_LABEL[mv.dataset.mv].toLowerCase());
+    });
+  });
+}
+wireSegmented("cheque-filter", function(v){ chequeF=v; renderCheques(); });
+
+/* ============================================================
    21. MONEY
    ============================================================ */
 function renderMoney(){
@@ -3611,6 +3742,7 @@ function renderMoney(){
   if(state.tab.money==="pl"){ renderNetChart(); renderCostSplit(); renderPL(); }
   if(state.tab.money==="expenses") renderExpenses();
   if(state.tab.money==="ledger") renderLedger();
+  if(state.tab.money==="cheques") renderCheques();
 }
 function niceCeil(v){
   if(v<=0) return 0;

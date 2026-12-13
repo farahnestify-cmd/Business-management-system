@@ -57,6 +57,7 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::post('account/password', [AccountController::class, 'password']);
+        Route::put('payments/{payment}/cheque', [SalesController::class, 'cheque']);
         Route::post('undo/{token}', [DataController::class, 'undo'])->where('token', '[A-Za-z0-9]{32}');
 
         Route::post('stock_order', [RecordController::class, 'arrange'])->middleware('perm:inventory,2');

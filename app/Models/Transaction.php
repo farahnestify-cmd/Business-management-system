@@ -115,7 +115,8 @@ class Transaction extends Model
 
     public function paid(): float
     {
-        return (float) $this->payments->sum('amount');
+        // A bounced cheque does not count: the client still owes that money.
+        return (float) $this->payments->filter->counts()->sum('amount');
     }
 
     public function toApi(): array

@@ -36,6 +36,9 @@ class SalesController extends Controller
         $data = $request->validate($this->offerRules() + [
             'paid' => 'nullable|numeric|min:0',
             'method' => 'nullable|in:Cash,Bank Transfer,Cheque',
+            'chequeNo' => 'nullable|string|max:60',
+            'chequeBank' => 'nullable|string|max:120',
+            'chequeDue' => 'nullable|date',
             'projectId' => 'nullable|integer|exists:projects,id',
             'salesOrder' => 'nullable|boolean',
         ]);
@@ -98,7 +101,7 @@ class SalesController extends Controller
                 $payment = $tx->payments()->create([
                     'date' => $date->toDateString(), 'amount' => $paid,
                     'method' => $data['method'] ?? 'Cash', 'type' => 'Down Payment',
-                ]);
+                ] + Payment::chequeFields($data));
                 // A deposit taken with the offer settles the first stage when it is that stage's amount.
                 $first = $stages[0] ?? null;
                 if ($first && abs($first->amount - $paid) <= self::CENT) {
@@ -241,7 +244,7 @@ class SalesController extends Controller
             'amount' => 'required|numeric|gt:0',
             'method' => 'required|in:Cash,Bank Transfer,Cheque',
             'date' => 'nullable|date',
-        ]);
+        ] + Payment::CHEQUE_RULES);
         if ($transaction->status === 'Cancelled') {
             return response()->json(['message' => 'This deal is cancelled.'], 409);
         }
@@ -261,7 +264,7 @@ class SalesController extends Controller
                 'amount' => $data['amount'],
                 'method' => $data['method'],
                 'type' => $tx->payments()->exists() ? 'Balance Payment' : 'Down Payment',
-            ]);
+            ] + Payment::chequeFields($data));
 
             return response()->json(['ok' => true, 'undo' => Undo::offer('payment', ['payment_id' => $payment->id])]);
         });
@@ -307,7 +310,7 @@ class SalesController extends Controller
         $data = $request->validate([
             'method' => 'required|in:Cash,Bank Transfer,Cheque',
             'date' => 'nullable|date',
-        ]);
+        ] + Payment::CHEQUE_RULES);
         abort_unless($milestone->transaction_id === $transaction->id, 404);
 
         return DB::transaction(function () use ($transaction, $milestone, $data) {
@@ -330,7 +333,7 @@ class SalesController extends Controller
                 'amount' => $stage->amount,
                 'method' => $data['method'],
                 'type' => $stage->label,
-            ]);
+            ] + Payment::chequeFields($data));
             $stage->update(['payment_id' => $payment->id]);
 
             return response()->json(['ok' => true, 'undo' => Undo::offer('payment', ['payment_id' => $payment->id])]);
@@ -338,6 +341,44 @@ class SalesController extends Controller
     }
 
     /** Remove a payment that was recorded by mistake (owner only). */
+    /**
+     * A cheque's details (number, bank, date it can be cashed) and where it stands:
+     * in hand, deposited, cleared, or bounced. A bounced cheque stops counting as paid,
+     * so the client owes that money again, and a payment stage it paid is due again.
+     */
+    public function cheque(Request $request, Payment $payment)
+    {
+        $data = $request->validate(Payment::CHEQUE_RULES + ['status' => 'nullable|in:'.implode(',', Payment::CHEQUE_STATES)]);
+        $user = $request->user();
+        if ($payment->method !== 'Cheque') {
+            return response()->json(['message' => 'This payment was not made by cheque.'], 409);
+        }
+        $statusChange = array_key_exists('status', $data) && $data['status'] && $data['status'] !== $payment->cheque_status;
+        // Details are kept by whoever takes payments; where a cheque stands is the money side's.
+        if ($statusChange ? ! $user->hasAccess('money', 2) : ! ($user->hasAccess('sales', 2) || $user->hasAccess('money', 2))) {
+            return response()->json(['message' => $statusChange ? 'Only an account that can change money can mark cheques deposited, cleared or bounced.' : 'Your account cannot change payments.'], 403);
+        }
+
+        DB::transaction(function () use ($payment, $data, $statusChange) {
+            foreach (['chequeNo' => 'cheque_no', 'chequeBank' => 'cheque_bank', 'chequeDue' => 'cheque_due'] as $key => $col) {
+                if (array_key_exists($key, $data)) {
+                    $payment->{$col} = $data[$key];
+                }
+            }
+            if ($statusChange) {
+                $payment->cheque_status = $data['status'];
+                $payment->cheque_status_date = now()->toDateString();
+                if ($data['status'] === 'bounced') {
+                    Milestone::where('payment_id', $payment->id)->get()->each->update(['payment_id' => null]);
+                }
+            }
+            $payment->cheque_status ??= 'received';
+            $payment->save();
+        });
+
+        return response()->json(['ok' => true, 'payment' => $payment->fresh()->toApi()]);
+    }
+
     public function destroyPayment(Payment $payment)
     {
         DB::transaction(fn () => RecycleBin::trash('payment', $payment, '$'.number_format((float) $payment->amount, 2).' '.$payment->type));
