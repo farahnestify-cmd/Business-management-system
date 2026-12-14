@@ -923,17 +923,11 @@ function buildQueue(){
         go:function(){ setView("sales"); openTx(t.id); }});
     });
   });
-  /* Covers to print: deals agreed whose covers are not on their way yet, and batches long at the printer. */
+  /* Covers to print: deals agreed whose covers are not printed yet. */
   if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && (t.status==="Agreement" || t.status==="Invoiced"); }).forEach(function(t){
     var waiting=sum(dealJobs(t).filter(function(j){ return j.status==="to_print"; }), function(j){ return num(j.qty); }) + unlistedCovers(t);
     if(waiting>0) items.push({sev:"info", area:"inventory", title:waiting+" cover"+(waiting>1?"s":"")+" to print for "+t.clientName,
-      detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the list, not sent"), go:function(){ setView("sales"); openTx(t.id); }});
-  });
-  if(can("sales")) (state.printJobs||[]).forEach(function(j){
-    var t=byId(state.transactions, j.transactionId), d=j.sentOn ? daysSince(j.sentOn) : null;
-    if(j.status!=="at_printer" || !t || !isLive(t) || d==null || d<5) return;
-    items.push({sev:"warn", area:"inventory", title:num(j.qty)+" covers at the printer for "+d+" days",
-      detail:t.clientName+" · "+rootRefOf(t)+" · "+j.itemName, go:function(){ setView("inventory"); var b=$("inv-tabs").querySelector('[data-t="printing"]'); if(b) b.click(); }});
+      detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the list, not printed yet"), go:function(){ setView("sales"); openTx(t.id); }});
   });
   /* Service requests left waiting. */
   if(can("service")) (state.serviceRequests||[]).forEach(function(r){
@@ -3818,7 +3812,7 @@ function editClient(c){
    COVER PRINTING: blank covers printed with each client's icons,
    from the deal's list to the printer and to the client
    ============================================================ */
-var PJ_STEP={to_print:["To print","warn"], at_printer:["At the printer","info"], printed:["Printed","good"], delivered:["With the client","neutral"], wasted:["Reprinted","bad"]};
+var PJ_STEP={to_print:["To print","warn"], printed:["Printed","good"], delivered:["With the client","neutral"], wasted:["Reprinted","bad"]};
 function pjPill(j){ var s=PJ_STEP[j.status]||[j.status,"neutral"]; return '<span class="pill '+s[1]+'">'+s[0]+'</span>'; }
 function pjCover(j){
   var c=coverById(j.coverId), r=coverById(j.readyCoverId);
@@ -3869,10 +3863,10 @@ function printJobForm(j){
   ];
   if(j.status==="to_print" && ready.length) groups.push({fields:[{id:"pj-ready", label:"Or take ready printed covers instead", type:"select", value:"",
     options:[{value:"", label:"— print them —"}].concat(ready.map(function(c){ return {value:c.id, label:c.name+" · "+c.design+" · "+num(c.stockOnHand)+" in stock"}; }))}]});
-  var next={to_print:["send","Sent to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[j.status];
+  var next={to_print:["printed","Printed"], printed:["delivered","With the client"]}[j.status];
   groups.push({html:'<div style="display:flex; gap:8px; flex-wrap:wrap">'+
     (next ? '<button class="btn sm primary" type="button" id="pj-next">'+next[1]+'</button>' : '')+
-    (j.status==="at_printer" || j.status==="printed" || j.status==="delivered" ? '<button class="btn sm" type="button" id="pj-reprint">Reprint…</button>' : '')+
+    (j.status==="printed" || j.status==="delivered" ? '<button class="btn sm" type="button" id="pj-reprint">Reprint…</button>' : '')+
     '</div>'});
   openForm("Cover to print", groups, function(){
     var data={room:val("pj-room")||null, note:val("pj-note")||null};
@@ -3906,7 +3900,7 @@ function renderPrinting(){
   var all=state.printJobs||[], live=function(t){ return t && isLive(t); };
   var count=function(s){ return sum(all.filter(function(j){ return j.status===s && live(byId(state.transactions,j.transactionId)); }), function(j){ return num(j.qty); }); };
   var wasted=sum(all.filter(function(j){ return j.status==="wasted"; }), function(j){ return num(j.qty); });
-  $("pj-figs").innerHTML=figure("To print", String(count("to_print")))+figure("At the printer", String(count("at_printer")))+
+  $("pj-figs").innerHTML=figure("To print", String(count("to_print")))+
     figure("Printed, not delivered", String(count("printed")))+figure("Lost to reprints", String(wasted));
   var rows=sortBy(all.filter(function(j){ return j.status===pjF; }), function(j){ return (coverById(j.coverId)||{}).name||""; });
   Object.keys(pjPicked).forEach(function(id){ if(!rows.some(function(j){ return j.id===id; })) delete pjPicked[id]; });
@@ -3935,7 +3929,7 @@ function renderPrinting(){
       return '<tr class="clickable pj-line" data-pj="'+j.id+'"><td><input type="checkbox" data-pick="'+j.id+'" style="width:auto"'+(pjPicked[j.id]?" checked":"")+(pickable?"":" disabled")+'></td>'+
         '<td></td><td>'+esc(j.itemName)+'</td><td class="tiny">'+esc(pjCover(j))+'</td><td class="num">'+num(j.qty)+'</td>'+
         '<td class="tiny">'+esc([j.room, j.note].filter(Boolean).join(" · ") || "—")+(j.reprintReason ? '<div class="faint">reprint: '+esc(j.reprintReason)+'</div>' : '')+'</td>'+
-        '<td>'+pjPill(j)+(j.sentOn && j.status==="at_printer" ? '<div class="tiny faint">since '+fmtDate(j.sentOn)+'</div>' : '')+'</td></tr>';
+        '<td>'+pjPill(j)+(j.printedOn && j.status==="printed" ? '<div class="tiny faint">'+fmtDate(j.printedOn)+'</div>' : '')+'</td></tr>';
     }).join("");
   }).join("") : emptyRow(7, pjF==="to_print" ? "Nothing waiting to be printed." : "Nothing here.");
   $("pj-body").querySelectorAll("[data-some]").forEach(function(b){ b.indeterminate=true; });
@@ -3953,7 +3947,7 @@ function renderPrinting(){
       printJobForm(byId(state.printJobs, r.dataset.pj));
     });
   });
-  var bulk={to_print:["send","Send to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[pjF];
+  var bulk={to_print:["printed","Mark printed"], printed:["delivered","With the client"]}[pjF];
   var picked=Object.keys(pjPicked);
   $("pj-bulk").hidden = !bulk || !picked.length; if(bulk) $("pj-bulk").textContent = bulk[1]+" ("+picked.length+")";
   $("pj-picked").textContent = picked.length ? picked.length+" chosen" : "";
@@ -3965,7 +3959,7 @@ $("pj-all").addEventListener("change", function(){
   renderPrinting();
 });
 $("pj-bulk").addEventListener("click", function(){
-  var bulk={to_print:["send","Sent to the printer"], at_printer:["printed","Back from the printer"], printed:["delivered","With the client"]}[pjF];
+  var bulk={to_print:["printed","Printed"], printed:["delivered","With the client"]}[pjF];
   var ids=Object.keys(pjPicked); if(!bulk || !ids.length) return;
   pjMove(ids, bulk[0], null, bulk[1], function(){ pjPicked={}; });
 });

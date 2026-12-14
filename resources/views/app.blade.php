@@ -239,16 +239,15 @@
         <div id="inv-pane-printing" hidden>
           <div class="section">
             <div class="section-head">
-              <div><h2>Covers to print</h2><p class="sub">Covers are kept blank and printed with each client's icons. Every agreed deal's covers, from the list to the printer and to the client. A blank cover leaves the shelf when it goes to the printer.</p></div>
+              <div><h2>Covers to print</h2><p class="sub">Covers are kept blank and printed with each client's icons. Every agreed deal's covers, from the list to printed and to the client. A blank cover leaves the shelf when it is marked printed.</p></div>
               <div class="segmented" id="pj-filter">
                 <button type="button" data-f="to_print" aria-pressed="true">To print</button>
-                <button type="button" data-f="at_printer">At the printer</button>
                 <button type="button" data-f="printed">Printed</button>
                 <button type="button" data-f="delivered">With the client</button>
                 <button type="button" data-f="wasted">Reprinted</button>
               </div>
             </div>
-            <div class="figures" id="pj-figs" style="margin-bottom:14px"></div>
+            <div class="figures three" id="pj-figs" style="margin-bottom:14px"></div>
             <div class="tbl-tools">
               <button class="btn sm" type="button" id="pj-sheet">Print the list for the printer</button>
               <button class="btn sm primary" type="button" id="pj-bulk" hidden></button>

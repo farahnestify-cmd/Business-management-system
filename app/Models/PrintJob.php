@@ -10,7 +10,7 @@ class PrintJob extends Model
     use Concerns;
 
     /** Still going: not yet with the client, not wasted. */
-    public const ACTIVE = ['to_print', 'at_printer', 'printed'];
+    public const ACTIVE = ['to_print', 'printed'];
 
     protected $guarded = [];
 

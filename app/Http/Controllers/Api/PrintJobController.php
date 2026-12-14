@@ -84,22 +84,22 @@ class PrintJobController extends Controller
     }
 
     /**
-     * Move lines on: send (to the printer), printed (back from the printer), stock (a ready
-     * printed cover instead), delivered (with the client), reprint (printed wrong: wasted,
-     * and to print again).
+     * Move lines on: printed (the blank covers leave the shelf), stock (a ready printed
+     * cover instead), delivered (with the client), reprint (printed wrong: wasted, and to
+     * print again).
      */
     public function move(Request $request)
     {
         $data = $request->validate([
             'ids' => 'required|array|min:1|max:500',
             'ids.*' => 'integer',
-            'action' => 'required|in:send,printed,stock,delivered,reprint',
+            'action' => 'required|in:printed,stock,delivered,reprint',
             'readyCoverId' => 'required_if:action,stock|nullable|integer|exists:covers,id',
             'reason' => 'nullable|string|max:500',
             'note' => 'nullable|string|max:2000',
         ]);
-        $from = ['send' => ['to_print'], 'printed' => ['at_printer'], 'stock' => ['to_print'],
-            'delivered' => ['printed'], 'reprint' => ['at_printer', 'printed', 'delivered']][$data['action']];
+        $from = ['printed' => ['to_print'], 'stock' => ['to_print'],
+            'delivered' => ['printed'], 'reprint' => ['printed', 'delivered']][$data['action']];
         $today = now()->toDateString();
 
         DB::transaction(function () use ($data, $from, $today) {
@@ -110,8 +110,8 @@ class PrintJobController extends Controller
                 }
                 $line = $job->transaction_item_id ? TransactionItem::lockForUpdate()->find($job->transaction_item_id) : null;
 
-                if ($data['action'] === 'send') {
-                    // The blank covers leave the shelf for the printer.
+                if ($data['action'] === 'printed') {
+                    // Printed: the blank covers have left the shelf.
                     $cover = Cover::lockForUpdate()->find($job->cover_id);
                     if ($cover) {
                         if ($cover->stock_on_hand < $job->qty) {
@@ -120,8 +120,6 @@ class PrintJobController extends Controller
                         $cover->decrement('stock_on_hand', $job->qty);
                     }
                     $line?->increment('cover_prepared', $job->qty);
-                    $job->fill(['status' => 'at_printer', 'sent_on' => $today]);
-                } elseif ($data['action'] === 'printed') {
                     $job->fill(['status' => 'printed', 'printed_on' => $today]);
                 } elseif ($data['action'] === 'stock') {
                     $ready = Cover::lockForUpdate()->findOrFail($data['readyCoverId']);
@@ -159,7 +157,7 @@ class PrintJobController extends Controller
     public function destroy(PrintJob $printJob)
     {
         if ($printJob->status !== 'to_print') {
-            return response()->json(['message' => 'This line has gone to the printer already. Use Reprint if it has to change.'], 409);
+            return response()->json(['message' => 'This line is printed already. Use Reprint if it has to change.'], 409);
         }
         $printJob->delete();
 
