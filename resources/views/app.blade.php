@@ -255,7 +255,7 @@
               <span class="tiny faint" id="pj-picked"></span>
             </div>
             <div class="panel"><div class="table-wrap"><table>
-              <thead><tr><th style="width:1%"><input type="checkbox" id="pj-all" aria-label="Choose all" style="width:auto"></th><th>Deal</th><th>Item</th><th>Cover</th><th class="num">Qty</th><th>Room · icons</th><th>Step</th></tr></thead>
+              <thead><tr><th style="width:1%"><input type="checkbox" id="pj-all" aria-label="Choose all" style="width:auto"></th><th colspan="2">Client · deal</th><th>Cover</th><th class="num">Qty</th><th>Room · icons</th><th>Step</th></tr></thead>
               <tbody id="pj-body"></tbody>
             </table></div></div>
           </div>

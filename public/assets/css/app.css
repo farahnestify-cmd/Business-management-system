@@ -559,3 +559,7 @@ tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 #doc .d-warranty span{font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#6C6D6F}
 #doc .d-warranty b{font-size:18px; font-weight:600}
 #doc .d-cert-mark{width:128px; height:auto; display:block; margin-bottom:6px}
+/* Printing: a row per deal, its lines under it */
+tr.pj-deal td{background:var(--surface-2)}
+tr.pj-line td{background:var(--surface)}
+.pj-caret{display:inline-block; width:12px; color:var(--text-3)}
