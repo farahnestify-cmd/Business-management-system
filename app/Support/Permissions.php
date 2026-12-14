@@ -34,7 +34,7 @@ class Permissions
     public const REGIONS = ['West Bank', '48 Region'];
 
     /** Areas where an account can be kept to the records it made itself. */
-    public const OWNABLE = ['projects'];
+    public const OWNABLE = ['sales', 'projects', 'contacts'];
 
     public const PRESETS = [
         'admin' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'service' => 2, 'inventory' => 2, 'purchasing' => 0, 'money' => 0,

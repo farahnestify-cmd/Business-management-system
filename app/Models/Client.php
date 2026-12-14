@@ -23,6 +23,7 @@ class Client extends Model
             'phone' => (string) $this->phone,
             'email' => (string) $this->email,
             'notes' => (string) $this->notes,
+            'createdBy' => $this->created_by ? (string) $this->created_by : null,
         ];
     }
 }

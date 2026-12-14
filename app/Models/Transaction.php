@@ -38,6 +38,20 @@ class Transaction extends Model
         return $this->root_ref ?: $this->ref_no;
     }
 
+    /** Offers this account wrote: every version of an offer it wrote any version of. */
+    public function scopeOwnedBy($q, int $userId)
+    {
+        $roots = static::where('created_by', $userId)->get(['ref_no', 'root_ref'])->map(fn ($t) => $t->root_ref ?: $t->ref_no)->unique()->values()->all();
+
+        return $q->where(fn ($w) => $w->where('created_by', $userId)->orWhereIn('root_ref', $roots)->orWhereIn('ref_no', $roots));
+    }
+
+    /** Did this account write this offer (or a version of it)? */
+    public function ownedBy(int $userId): bool
+    {
+        return (int) $this->created_by === $userId || $this->versions()->where('created_by', $userId)->exists();
+    }
+
     /** Every version of this offer, this one included. */
     public function versions()
     {

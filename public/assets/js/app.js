@@ -5116,7 +5116,7 @@ function renderAccounts(){
       '<td><span class="pill '+(u.role==="owner"?"accent":(u.role==="admin"?"info":"neutral"))+'">'+esc(ROLE_LABEL[u.role]||u.role)+'</span>'+
         (u.role!=="owner" && u.permissions ? ' <span class="pill warn" title="Access adjusted for this person">custom</span>' : '')+
         (u.role!=="owner" && u.regions && Object.keys(u.regions).length ? ' <span class="pill info">'+esc(Object.keys(u.regions).map(function(k){ return k+": "+(u.regions[k]==="48 Region" ? "48" : "West Bank"); }).join(", "))+'</span>' : '')+
-        (u.role!=="owner" && u.own && u.own.length ? ' <span class="pill info">'+esc(u.own.map(function(k){ return k+": own only"; }).join(", "))+'</span>' : '')+'</td></tr>';
+        (u.role!=="owner" && u.own && u.own.length ? ' <span class="pill info">'+esc(u.own.map(function(k){ return ({sales:"offers", projects:"projects", contacts:"contacts"}[k]||k)+": own only"; }).join(", "))+'</span>' : '')+'</td></tr>';
   }).join("") : emptyRow(3,"No accounts.");
   $("acc-body").querySelectorAll("[data-u]").forEach(function(r){
     r.addEventListener("click", function(){ editAccount(byId(state.users, r.dataset.u)); });
@@ -5199,7 +5199,7 @@ function editAccount(u){
     $("u-perms").querySelectorAll("button").forEach(function(b){ b.disabled=owner; });
     syncRegionSelects();
     $("u-perms-note").textContent = owner ? "An owner sees and changes everything, and alone manages accounts, backups and the bin."
-      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. A region (West Bank only, 48 only) keeps offers, projects or contacts to that region. Only their own: the account sees and changes only the projects it made. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
+      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. A region (West Bank only, 48 only) keeps offers, projects or contacts to that region. Only their own: the account sees and changes only the offers it wrote, the projects it made or the contacts it added. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
   };
   setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role), (u && u.regions) || {}, (u && u.own) || []);
   syncOwner();

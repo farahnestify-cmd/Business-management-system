@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Client;
 use App\Models\Project;
 use App\Models\Transaction;
 use App\Support\Permissions;
@@ -18,6 +19,20 @@ class RequirePermission
             $what = Permissions::AREAS[$area][0] ?? $area;
 
             return response()->json(['message' => 'Your account cannot '.((int) $level >= 2 ? 'change' : 'see').' '.strtolower($what).'. Ask the owner for access.'], 403);
+        }
+
+        // Kept to its own offers: only the offers it wrote (any version of them).
+        if ($user->ownOnly('sales')) {
+            foreach ($request->route()?->parameters() ?? [] as $param) {
+                if ($param instanceof Transaction && ! $param->ownedBy((int) $user->id)) {
+                    return response()->json(['message' => 'Your account works only with the offers it wrote.'], 403);
+                }
+            }
+        }
+        // Kept to its own contacts: offers only for the clients it added.
+        if ($user->ownOnly('contacts') && $request->filled('clientId')
+            && (int) (Client::whereKey($request->input('clientId'))->value('created_by') ?? 0) !== (int) $user->id) {
+            return response()->json(['message' => 'Your account works only with the contacts it added.'], 403);
         }
 
         // An account kept to its own projects works only with the projects it made.

@@ -128,4 +128,36 @@ class ProjectTest extends TestCase
         $this->postJson('/api/transactions', ['clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming',
             'date' => '2026-11-01', 'projectId' => (int) $theirs, 'lines' => []])->assertForbidden();
     }
+
+    public function test_an_account_can_be_kept_to_the_offers_and_contacts_it_made(): void
+    {
+        $owner = User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']);
+        $sam = User::create(['name' => 'Sam', 'email' => 'sam@example.com', 'password' => 'secret123', 'role' => 'staff',
+            'permissions' => \App\Support\Permissions::clean(['sales' => 2, 'contacts' => 2, 'own' => ['sales', 'contacts']])]);
+
+        $this->actingAs($owner);
+        $theirOffer = $this->offer();   // made with client "C", added by nobody in particular
+        $theirClient = Client::first()->id;
+
+        $this->actingAs($sam);
+        $mine = $this->postJson('/api/clients', ['name' => 'Sam client', 'type' => 'End User', 'region' => 'West Bank'])->assertCreated()->json('id');
+        $boot = $this->getJson('/api/bootstrap');
+        $this->assertSame(['Sam client'], array_column($boot->json('clients'), 'name'));
+        $this->assertSame([], $boot->json('transactions'));
+        $this->putJson("/api/clients/$theirClient", ['name' => 'C', 'type' => 'End User', 'region' => 'West Bank'])->assertForbidden();
+        $this->putJson("/api/clients/$mine", ['name' => 'Sam client', 'type' => 'End User', 'region' => 'West Bank', 'notes' => 'ok'])->assertOk();
+        $this->postJson("/api/transactions/$theirOffer/advance", ['status' => 'Agreement'])->assertForbidden();
+
+        // An offer for his own client is his, and so is a later version of it, whoever wrote that.
+        $p = Product::first();
+        $offer = $this->postJson('/api/transactions', ['clientId' => (int) $mine, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming',
+            'date' => '2026-11-02', 'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 1, 'unitPrice' => 50]]])->assertCreated()->json('id');
+        $this->postJson('/api/transactions', ['clientId' => $theirClient, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming',
+            'date' => '2026-11-02', 'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 1, 'unitPrice' => 50]]])->assertForbidden();
+        $this->actingAs($owner);
+        $this->postJson("/api/transactions/$offer/revise", ['clientId' => (int) $mine, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming',
+            'date' => '2026-11-03', 'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 2, 'unitPrice' => 50]]])->assertCreated();
+        $this->actingAs($sam);
+        $this->assertCount(2, $this->getJson('/api/bootstrap')->json('transactions'));
+    }
 }

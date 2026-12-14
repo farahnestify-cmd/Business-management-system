@@ -162,6 +162,9 @@ class RecordController extends Controller
         $model = new $class;
         $this->fill($model, $request, $fields, true);
         $this->checkRegion($request, $collection, $model);
+        if ($collection === 'clients') {
+            $model->created_by = $request->user()->id;
+        }
         // A new stock item goes to the end of its list.
         if (in_array($collection, ['products', 'bases', 'covers'], true)) {
             $model->position = (int) $class::max('position') + 1;
@@ -300,6 +303,14 @@ class RecordController extends Controller
     {
         if ($collection === 'clients' && ! $request->user()->inRegion('contacts', $model->region)) {
             abort(403, 'Your account works only with '.($request->user()->regionFor('contacts') === '48 Region' ? '48' : 'West Bank').' contacts.');
+        }
+        // Kept to its own contacts: a new one is its own; others' are not to be touched.
+        if ($collection === 'clients' && $request->user()->ownOnly('contacts')) {
+            if (! $model->exists) {
+                $model->created_by = $request->user()->id;
+            } elseif ((int) $model->created_by !== (int) $request->user()->id) {
+                abort(403, 'Your account works only with the contacts it added.');
+            }
         }
     }
 
