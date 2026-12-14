@@ -1148,20 +1148,6 @@ $("sf-clear").addEventListener("click", function(){
 });
 function renderSales(){
   fillSalesFilters();
-  var live=state.transactions.filter(isLive);
-  /* A superseded version is still listed, but it is not a second job. */
-  var pipeline=live.filter(function(t){ return (t.status==="Quotation" || t.status==="Agreement") && !isSuperseded(t); });
-  var mk=thisMonth();
-  var billedThis=live.filter(function(t){ return isBilled(t) && monthKey(txRecognisedDate(t))===mk; });
-  var withCost=live.filter(txHasCost);
-  var marginPct = sum(withCost,txSubtotalBase)>0 ? sum(withCost,txMargin)/sum(withCost,txSubtotalBase) : 0;
-
-  $("sales-figs").innerHTML =
-    figure("In the pipeline", money0(sum(pipeline,baseOf(txTotal)))) +
-    figure("Invoiced in "+monthShort(mk), money0(sum(billedThis,baseOf(txTotal)))) +
-    figure("Outstanding", money0(outstandingTotal())) +
-    (costsVisible() ? figure("Average margin", withCost.length ? pct(marginPct,0) : "—") : figure("Deals this month", String(live.filter(function(t){ return monthKey(txDocDate(t))===mk; }).length)));
-
   var stageRows=salesRows(), rows=salesFiltered(stageRows);
   $("sales-count").textContent = rows.length + (rows.length===1?" deal":" deals") +
     (salesFilterOn() && rows.length!==stageRows.length ? " of "+stageRows.length : "") +

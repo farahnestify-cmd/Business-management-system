@@ -97,7 +97,6 @@
 
       <!-- ============ SALES ============ -->
       <section class="view" id="view-sales" hidden>
-        <div class="figures" id="sales-figs"></div>
         <div class="section">
           <div class="section-head">
             <div class="segmented" id="sales-filter">
