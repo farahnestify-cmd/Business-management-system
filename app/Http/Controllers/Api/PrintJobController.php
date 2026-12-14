@@ -38,7 +38,7 @@ class PrintJobController extends Controller
                 if ($need > 0) {
                     PrintJob::create([
                         'transaction_id' => $transaction->id, 'transaction_item_id' => $li->id, 'cover_id' => $li->cover_id,
-                        'qty' => $need, 'item_name' => $li->name, 'status' => 'to_print', 'created_by' => auth()->id(),
+                        'qty' => $need, 'item_name' => $li->name, 'status' => 'list', 'created_by' => auth()->id(),
                     ]);
                     $made++;
                 }
@@ -51,7 +51,7 @@ class PrintJobController extends Controller
         return response()->json(['ok' => true, 'made' => $made, 'noColour' => $noColour]);
     }
 
-    /** The room and the icons; on a line still to print, also how many (the rest becomes a line of its own). */
+    /** The room and the icons; on a line still on the list, also how many (the rest becomes a line of its own). */
     public function update(Request $request, PrintJob $printJob)
     {
         $data = $request->validate([
@@ -63,8 +63,8 @@ class PrintJobController extends Controller
             $printJob->room = $data['room'] ?? null;
             $printJob->note = $data['note'] ?? null;
             if (! empty($data['qty']) && (int) $data['qty'] !== (int) $printJob->qty) {
-                if ($printJob->status !== 'to_print') {
-                    throw ValidationException::withMessages(['qty' => 'Only a line still to print can change its quantity.']);
+                if ($printJob->status !== 'list') {
+                    throw ValidationException::withMessages(['qty' => 'Only a line still on the print list can change its quantity.']);
                 }
                 if ($data['qty'] > $printJob->qty) {
                     throw ValidationException::withMessages(['qty' => 'A line can be split, not made larger than the deal.']);
@@ -84,22 +84,22 @@ class PrintJobController extends Controller
     }
 
     /**
-     * Move lines on: printed (the blank covers leave the shelf), stock (a ready printed
-     * cover instead), delivered (with the client), reprint (printed wrong: wasted, and to
-     * print again).
+     * Move lines on: send (from the list to print: the blank covers leave the shelf), printed,
+     * stock (a ready printed cover instead of printing), delivered (with the client), reprint
+     * (printed wrong or changed: wasted, and back on the list).
      */
     public function move(Request $request)
     {
         $data = $request->validate([
             'ids' => 'required|array|min:1|max:500',
             'ids.*' => 'integer',
-            'action' => 'required|in:printed,stock,delivered,reprint',
+            'action' => 'required|in:send,printed,stock,delivered,reprint',
             'readyCoverId' => 'required_if:action,stock|nullable|integer|exists:covers,id',
             'reason' => 'nullable|string|max:500',
             'note' => 'nullable|string|max:2000',
         ]);
-        $from = ['printed' => ['to_print'], 'stock' => ['to_print'],
-            'delivered' => ['printed'], 'reprint' => ['printed', 'delivered']][$data['action']];
+        $from = ['send' => ['list'], 'printed' => ['to_print'], 'stock' => ['list'],
+            'delivered' => ['printed'], 'reprint' => ['to_print', 'printed', 'delivered']][$data['action']];
         $today = now()->toDateString();
 
         DB::transaction(function () use ($data, $from, $today) {
@@ -110,8 +110,8 @@ class PrintJobController extends Controller
                 }
                 $line = $job->transaction_item_id ? TransactionItem::lockForUpdate()->find($job->transaction_item_id) : null;
 
-                if ($data['action'] === 'printed') {
-                    // Printed: the blank covers have left the shelf.
+                if ($data['action'] === 'send') {
+                    // Sent to print: the blank covers leave the shelf.
                     $cover = Cover::lockForUpdate()->find($job->cover_id);
                     if ($cover) {
                         if ($cover->stock_on_hand < $job->qty) {
@@ -120,6 +120,8 @@ class PrintJobController extends Controller
                         $cover->decrement('stock_on_hand', $job->qty);
                     }
                     $line?->increment('cover_prepared', $job->qty);
+                    $job->fill(['status' => 'to_print', 'sent_on' => $today]);
+                } elseif ($data['action'] === 'printed') {
                     $job->fill(['status' => 'printed', 'printed_on' => $today]);
                 } elseif ($data['action'] === 'stock') {
                     $ready = Cover::lockForUpdate()->findOrFail($data['readyCoverId']);
@@ -141,7 +143,7 @@ class PrintJobController extends Controller
                         $line->save();
                     }
                     $again = $job->replicate(['sent_on', 'printed_on', 'delivered_on', 'ready_cover_id']);
-                    $again->fill(['status' => 'to_print', 'reprint_of' => $job->id, 'reprint_reason' => $data['reason'] ?? null,
+                    $again->fill(['status' => 'list', 'reprint_of' => $job->id, 'reprint_reason' => $data['reason'] ?? null,
                         'note' => $data['note'] ?? $job->note, 'created_by' => auth()->id()]);
                     $again->save();
                     $job->fill(['status' => 'wasted', 'reprint_reason' => $data['reason'] ?? null]);
@@ -153,11 +155,11 @@ class PrintJobController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    /** Only a line still to print can come off the list (nothing has left the shelf for it). */
+    /** Only a line still on the list can come off it (nothing has left the shelf for it). */
     public function destroy(PrintJob $printJob)
     {
-        if ($printJob->status !== 'to_print') {
-            return response()->json(['message' => 'This line is printed already. Use Reprint if it has to change.'], 409);
+        if ($printJob->status !== 'list') {
+            return response()->json(['message' => 'This line has been sent to print. Use Reprint if it has to change.'], 409);
         }
         $printJob->delete();
 

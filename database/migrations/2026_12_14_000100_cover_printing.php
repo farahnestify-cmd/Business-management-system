@@ -36,7 +36,7 @@ return new class extends Migration
             $table->string('item_name')->nullable();                    // the base: 1 gang, 2 gang…
             $table->string('room', 120)->nullable();
             $table->text('note')->nullable();                           // the icons, and any difference
-            $table->string('status', 20)->default('to_print');          // to_print, printed, delivered, wasted
+            $table->string('status', 20)->default('list');              // list, to_print, printed, delivered, wasted
             $table->unsignedBigInteger('reprint_of')->nullable();
             $table->string('reprint_reason', 500)->nullable();
             $table->date('sent_on')->nullable();

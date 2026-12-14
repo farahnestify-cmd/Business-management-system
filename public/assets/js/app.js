@@ -925,9 +925,9 @@ function buildQueue(){
   });
   /* Covers to print: deals agreed whose covers are not printed yet. */
   if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && (t.status==="Agreement" || t.status==="Invoiced"); }).forEach(function(t){
-    var waiting=sum(dealJobs(t).filter(function(j){ return j.status==="to_print"; }), function(j){ return num(j.qty); }) + unlistedCovers(t);
+    var waiting=sum(dealJobs(t).filter(function(j){ return j.status==="list"; }), function(j){ return num(j.qty); }) + unlistedCovers(t);
     if(waiting>0) items.push({sev:"info", area:"inventory", title:waiting+" cover"+(waiting>1?"s":"")+" to print for "+t.clientName,
-      detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the list, not printed yet"), go:function(){ setView("sales"); openTx(t.id); }});
+      detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the print list, not sent to print"), go:function(){ setView("sales"); openTx(t.id); }});
   });
   /* Service requests left waiting. */
   if(can("service")) (state.serviceRequests||[]).forEach(function(r){
@@ -3812,7 +3812,7 @@ function editClient(c){
    COVER PRINTING: blank covers printed with each client's icons,
    from the deal's list to the printer and to the client
    ============================================================ */
-var PJ_STEP={to_print:["To print","warn"], printed:["Printed","good"], delivered:["With the client","neutral"], wasted:["Reprinted","bad"]};
+var PJ_STEP={list:["Print list","neutral"], to_print:["To print","warn"], printed:["Printed","good"], delivered:["With the client","neutral"], wasted:["Reprinted","bad"]};
 function pjPill(j){ var s=PJ_STEP[j.status]||[j.status,"neutral"]; return '<span class="pill '+s[1]+'">'+s[0]+'</span>'; }
 function pjCover(j){
   var c=coverById(j.coverId), r=coverById(j.readyCoverId);
@@ -3858,15 +3858,15 @@ function printJobForm(j){
     {html:'<p class="tiny" style="margin:0">'+esc((t ? rootRefOf(t)+" · "+(t.clientName||"") : ""))+' · '+esc(j.itemName)+' · '+esc(pjCover(j))+' · '+pjPill(j)+
       (j.reprintReason ? '<br><span class="muted">Reprint: '+esc(j.reprintReason)+'</span>' : '')+'</p>'},
     {fields:[{id:"pj-room", label:"Room", value:j.room||""},
-             j.status==="to_print" ? {id:"pj-qty", label:"How many (split: the rest stays on the list)", type:"number", step:"1", value:num(j.qty)} : null]},
+             j.status==="list" ? {id:"pj-qty", label:"How many (split: the rest stays on the list)", type:"number", step:"1", value:num(j.qty)} : null]},
     {fields:[{id:"pj-note", label:"Icons on each cover, and any difference from the base", type:"textarea", value:j.note||""}]}
   ];
-  if(j.status==="to_print" && ready.length) groups.push({fields:[{id:"pj-ready", label:"Or take ready printed covers instead", type:"select", value:"",
+  if(j.status==="list" && ready.length) groups.push({fields:[{id:"pj-ready", label:"Or take ready printed covers instead", type:"select", value:"",
     options:[{value:"", label:"— print them —"}].concat(ready.map(function(c){ return {value:c.id, label:c.name+" · "+c.design+" · "+num(c.stockOnHand)+" in stock"}; }))}]});
-  var next={to_print:["printed","Printed"], printed:["delivered","With the client"]}[j.status];
+  var next={list:["send","Send to print"], to_print:["printed","Printed"], printed:["delivered","With the client"]}[j.status];
   groups.push({html:'<div style="display:flex; gap:8px; flex-wrap:wrap">'+
     (next ? '<button class="btn sm primary" type="button" id="pj-next">'+next[1]+'</button>' : '')+
-    (j.status==="printed" || j.status==="delivered" ? '<button class="btn sm" type="button" id="pj-reprint">Reprint…</button>' : '')+
+    (j.status==="to_print" || j.status==="printed" || j.status==="delivered" ? '<button class="btn sm" type="button" id="pj-reprint">Reprint…</button>' : '')+
     '</div>'});
   openForm("Cover to print", groups, function(){
     var data={room:val("pj-room")||null, note:val("pj-note")||null};
@@ -3877,7 +3877,7 @@ function printJobForm(j){
       if(pick) setTimeout(function(){ pjMove([j.id], "stock", {readyCoverId:Number(pick)}, "Taken from the printed stock", refreshAfterPrint(j)); }, 0);
       else refreshAfterPrint(j)();
     }, pick ? null : "Saved");
-  }, j.status==="to_print" ? function(){
+  }, j.status==="list" ? function(){
     if(!window.confirm("Take this line off the print list?")) return;
     send("DELETE", "print_jobs/"+j.id, null, function(){ closeForm(); refreshAfterPrint(j)(); }, "Taken off the list");
   } : null);
@@ -3895,12 +3895,12 @@ function reprintForm(j){
 }
 function refreshAfterPrint(j){ return function(){ if(!$("drawer-overlay").hidden && j.transactionId) openTx(j.transactionId); }; }
 /* Inventory → Printing: every deal's covers, step by step; several can be moved at once. */
-var pjF="to_print", pjPicked={}, pjOpen={};
+var pjF="list", pjPicked={}, pjOpen={};
 function renderPrinting(){
   var all=state.printJobs||[], live=function(t){ return t && isLive(t); };
   var count=function(s){ return sum(all.filter(function(j){ return j.status===s && live(byId(state.transactions,j.transactionId)); }), function(j){ return num(j.qty); }); };
   var wasted=sum(all.filter(function(j){ return j.status==="wasted"; }), function(j){ return num(j.qty); });
-  $("pj-figs").innerHTML=figure("To print", String(count("to_print")))+
+  $("pj-figs").innerHTML=figure("On the print list", String(count("list")))+figure("To print", String(count("to_print")))+
     figure("Printed, not delivered", String(count("printed")))+figure("Lost to reprints", String(wasted));
   var rows=sortBy(all.filter(function(j){ return j.status===pjF; }), function(j){ return (coverById(j.coverId)||{}).name||""; });
   Object.keys(pjPicked).forEach(function(id){ if(!rows.some(function(j){ return j.id===id; })) delete pjPicked[id]; });
@@ -3931,7 +3931,7 @@ function renderPrinting(){
         '<td class="tiny">'+esc([j.room, j.note].filter(Boolean).join(" · ") || "—")+(j.reprintReason ? '<div class="faint">reprint: '+esc(j.reprintReason)+'</div>' : '')+'</td>'+
         '<td>'+pjPill(j)+(j.printedOn && j.status==="printed" ? '<div class="tiny faint">'+fmtDate(j.printedOn)+'</div>' : '')+'</td></tr>';
     }).join("");
-  }).join("") : emptyRow(7, pjF==="to_print" ? "Nothing waiting to be printed." : "Nothing here.");
+  }).join("") : emptyRow(7, pjF==="list" ? "Nothing on the print list." : (pjF==="to_print" ? "Nothing waiting to be printed." : "Nothing here."));
   $("pj-body").querySelectorAll("[data-some]").forEach(function(b){ b.indeterminate=true; });
   $("pj-body").querySelectorAll("[data-deal]").forEach(function(r){
     r.addEventListener("click", function(e){
@@ -3947,7 +3947,7 @@ function renderPrinting(){
       printJobForm(byId(state.printJobs, r.dataset.pj));
     });
   });
-  var bulk={to_print:["printed","Mark printed"], printed:["delivered","With the client"]}[pjF];
+  var bulk={list:["send","Send to print"], to_print:["printed","Mark printed"], printed:["delivered","With the client"]}[pjF];
   var picked=Object.keys(pjPicked);
   $("pj-bulk").hidden = !bulk || !picked.length; if(bulk) $("pj-bulk").textContent = bulk[1]+" ("+picked.length+")";
   $("pj-picked").textContent = picked.length ? picked.length+" chosen" : "";
@@ -3959,13 +3959,14 @@ $("pj-all").addEventListener("change", function(){
   renderPrinting();
 });
 $("pj-bulk").addEventListener("click", function(){
-  var bulk={to_print:["printed","Printed"], printed:["delivered","With the client"]}[pjF];
+  var bulk={list:["send","Sent to print"], to_print:["printed","Printed"], printed:["delivered","With the client"]}[pjF];
   var ids=Object.keys(pjPicked); if(!bulk || !ids.length) return;
   pjMove(ids, bulk[0], null, bulk[1], function(){ pjPicked={}; });
 });
 /* A sheet for the printer: what to print, grouped by cover (type and colour). */
 $("pj-sheet").addEventListener("click", function(){
-  var jobs=(state.printJobs||[]).filter(function(j){ return j.status==="to_print" && isLive(byId(state.transactions,j.transactionId)||{}); });
+  var step = pjF==="list" || pjF==="to_print" ? pjF : "to_print";
+  var jobs=(state.printJobs||[]).filter(function(j){ return j.status===step && isLive(byId(state.transactions,j.transactionId)||{}); });
   if(!jobs.length){ toast("Nothing to print right now"); return; }
   var groups={};
   jobs.forEach(function(j){ var k=(coverById(j.coverId)||{}).name||"—"; (groups[k]=groups[k]||[]).push(j); });

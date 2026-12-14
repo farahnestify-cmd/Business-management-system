@@ -35,7 +35,7 @@ class CoverPrintingTest extends TestCase
         $this->postJson("/api/transactions/$id/print_jobs")->assertOk()->assertJsonPath('made', 1);
         $this->postJson("/api/transactions/$id/print_jobs")->assertOk()->assertJsonPath('made', 0);   // already listed
         $job = PrintJob::first();
-        $this->assertSame([5, 'to_print', '2 gang lighting'], [$job->qty, $job->status, $job->item_name]);
+        $this->assertSame([5, 'list', '2 gang lighting'], [$job->qty, $job->status, $job->item_name]);
 
         // 2 from the printed stock, 3 to the printer with their icons.
         $this->putJson("/api/print_jobs/{$job->id}", ['qty' => 2, 'room' => 'Kitchen', 'note' => 'light, light'])->assertOk();
@@ -44,17 +44,20 @@ class CoverPrintingTest extends TestCase
         $this->postJson('/api/print_jobs/move', ['ids' => [$job->id], 'action' => 'stock', 'readyCoverId' => $blank->id])->assertStatus(422); // blank is not printed
         $this->postJson('/api/print_jobs/move', ['ids' => [$job->id], 'action' => 'stock', 'readyCoverId' => $ready->id])->assertOk();
         $this->putJson("/api/print_jobs/{$rest->id}", ['room' => 'Living', 'note' => 'light, curtain'])->assertOk();
-        // Printed: the blank covers leave the shelf.
+        // Printed straight from the list is refused: it goes to print first.
+        $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'printed'])->assertStatus(422);
+        // Sent to print: the blank covers leave the shelf.
+        $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'send'])->assertOk();
+        $this->assertSame([1, 7, 'to_print'], [$ready->fresh()->stock_on_hand, $blank->fresh()->stock_on_hand, $rest->fresh()->status]);
+        $this->deleteJson("/api/print_jobs/{$rest->id}")->assertStatus(409);   // only lines still on the list
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'printed'])->assertOk();
-        $this->assertSame([1, 7], [$ready->fresh()->stock_on_hand, $blank->fresh()->stock_on_hand]);
-        // The step that is gone is refused.
-        $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'send'])->assertStatus(422);
 
         // One batch was wrong: reprint wastes it and it goes to print again.
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'reprint', 'reason' => 'Client changed the scene', 'note' => 'light, scene'])->assertOk();
         $this->assertSame('wasted', $rest->fresh()->status);
         $again = PrintJob::where('reprint_of', $rest->id)->first();
-        $this->assertSame(['to_print', 'light, scene', 3], [$again->status, $again->note, $again->qty]);
+        $this->assertSame(['list', 'light, scene', 3], [$again->status, $again->note, $again->qty]);
+        $this->postJson('/api/print_jobs/move', ['ids' => [$again->id], 'action' => 'send'])->assertOk();
         $this->postJson('/api/print_jobs/move', ['ids' => [$again->id], 'action' => 'printed'])->assertOk();
         $this->assertSame(4, $blank->fresh()->stock_on_hand);   // 3 wasted, 3 printed again
 

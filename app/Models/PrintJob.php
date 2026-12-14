@@ -10,7 +10,8 @@ class PrintJob extends Model
     use Concerns;
 
     /** Still going: not yet with the client, not wasted. */
-    public const ACTIVE = ['to_print', 'printed'];
+    /** list → to_print (sent: blank covers off the shelf) → printed → delivered; or wasted by a reprint. */
+    public const ACTIVE = ['list', 'to_print', 'printed'];
 
     protected $guarded = [];
 
