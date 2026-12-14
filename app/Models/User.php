@@ -71,6 +71,12 @@ class User extends Authenticatable
         return Permissions::regions($this)[$area] ?? null;
     }
 
+    /** Is this account kept to the records it made itself in this area? */
+    public function ownOnly(string $area): bool
+    {
+        return in_array($area, Permissions::own($this), true);
+    }
+
     /** May this account work with a record of this region in this area? */
     public function inRegion(string $area, ?string $region): bool
     {
@@ -100,6 +106,7 @@ class User extends Authenticatable
             'permissions' => $this->permissions,   // what was set for this account (null: its role's)
             'access' => $this->access(),           // what it ends up with
             'regions' => (object) Permissions::regions($this), // areas kept to one region
+            'own' => Permissions::own($this),                  // areas kept to its own records
         ];
     }
 }

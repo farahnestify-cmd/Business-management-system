@@ -20,6 +20,31 @@ class RequirePermission
             return response()->json(['message' => 'Your account cannot '.((int) $level >= 2 ? 'change' : 'see').' '.strtolower($what).'. Ask the owner for access.'], 403);
         }
 
+        // An account kept to its own projects works only with the projects it made.
+        // (An offer written for a project counts too: it names projectId.)
+        if ($user->ownOnly('projects')) {
+            $ids = [];
+            foreach ($request->route()?->parameters() ?? [] as $param) {
+                if ($param instanceof Project) {
+                    $ids[] = $param->created_by;
+                }
+                if ($area === 'projects' && $param instanceof Transaction && $param->project_id) {   // taking an offer off a project
+                    $ids[] = Project::whereKey($param->project_id)->value('created_by') ?? 0;
+                }
+            }
+            if ($request->filled('projectId')) {
+                $ids[] = Project::whereKey($request->input('projectId'))->value('created_by') ?? 0;
+            }
+            if ($area === 'projects' && $request->filled('offerId') && ($pid = Transaction::whereKey($request->input('offerId'))->value('project_id'))) {
+                $ids[] = Project::whereKey($pid)->value('created_by') ?? 0;
+            }
+            foreach ($ids as $by) {
+                if ((int) $by !== (int) $user->id) {
+                    return response()->json(['message' => 'Your account works only with the projects it made.'], 403);
+                }
+            }
+        }
+
         // An account kept to one region works only with that region's offers and projects.
         if ($only = $user->regionFor($area)) {
             $regions = [];

@@ -33,6 +33,9 @@ class Permissions
 
     public const REGIONS = ['West Bank', '48 Region'];
 
+    /** Areas where an account can be kept to the records it made itself. */
+    public const OWNABLE = ['projects'];
+
     public const PRESETS = [
         'admin' => ['sales' => 2, 'projects' => 2, 'contacts' => 2, 'service' => 2, 'inventory' => 2, 'purchasing' => 0, 'money' => 0,
             'reports' => 0, 'team' => 0, 'settings' => 2, 'costs' => 0],
@@ -68,6 +71,16 @@ class Permissions
             fn ($r, $a) => in_array($a, self::REGIONAL, true) && in_array($r, self::REGIONS, true), ARRAY_FILTER_USE_BOTH);
     }
 
+    /** The areas where this account sees only what it made itself. */
+    public static function own(User $user): array
+    {
+        if ($user->role === 'owner' || ! is_array($user->permissions)) {
+            return [];
+        }
+
+        return array_values(array_intersect(self::OWNABLE, (array) ($user->permissions['own'] ?? [])));
+    }
+
     /** Keep only known areas, each at a level that area offers, and known region limits. */
     public static function clean(?array $perms): ?array
     {
@@ -88,6 +101,10 @@ class Permissions
         }
         if ($regions) {
             $out['regions'] = $regions;
+        }
+        $own = array_values(array_intersect(self::OWNABLE, (array) ($perms['own'] ?? [])));
+        if ($own) {
+            $out['own'] = $own;
         }
 
         return $out;

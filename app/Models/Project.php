@@ -33,6 +33,7 @@ class Project extends Model
             'notes' => (string) $this->notes,
             'workStage' => $this->work_stage,
             'workStageDate' => self::d($this->work_stage_date),
+            'createdBy' => $this->created_by ? (string) $this->created_by : null,
             'createdAt' => optional($this->created_at)->toIso8601String(),
         ];
     }

@@ -45,9 +45,10 @@ class ProjectController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate($this->rules(true) + ['offerId' => 'nullable|integer|exists:transactions,id']);
-        $project = DB::transaction(function () use ($data) {
+        $project = DB::transaction(function () use ($data, $request) {
             $project = new Project;
             $this->fill($project, $data);
+            $project->created_by = $request->user()->id;
             $project->save();
             if (! empty($data['offerId'])) {
                 $this->link(Transaction::findOrFail($data['offerId']), $project->id);

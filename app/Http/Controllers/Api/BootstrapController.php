@@ -84,7 +84,7 @@ class BootstrapController extends Controller
             'transactions' => $deals,
             'printJobs' => $see('sales', 'inventory') ? $api(PrintJob::orderBy('id')->get()) : [],
             'serviceRequests' => $see('service') ? $api(ServiceRequest::with('creator')->orderByDesc('opened_on')->orderByDesc('id')->get()) : [],
-            'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->orderByDesc('id')->get()) : [],
+            'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->when($user->ownOnly('projects'), fn ($q) => $q->where('created_by', $user->id))->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),
             'sets' => $see('sales', 'inventory') ? $api(OfferSet::orderBy('name')->get()) : [],
             'tiers' => $api(PriceTier::orderBy('name')->get()),
@@ -101,7 +101,7 @@ class BootstrapController extends Controller
             // Accounts and the bin are the owner's.
             'users' => $owner ? $api(User::orderBy('name')->get()) : [],
             'permissionAreas' => $owner ? ['areas' => collect(Permissions::AREAS)->map(fn ($a, $k) => ['key' => $k, 'label' => $a[0], 'levels' => $a[1]])->values(),
-                'presets' => Permissions::PRESETS, 'regional' => Permissions::REGIONAL] : null,
+                'presets' => Permissions::PRESETS, 'regional' => Permissions::REGIONAL, 'ownable' => Permissions::OWNABLE] : null,
             'trash' => $owner ? $api(DeletedRecord::with('user')->latest('id')->limit(300)->get()) : [],
         ]);
     }

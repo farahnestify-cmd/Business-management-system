@@ -3582,6 +3582,8 @@ function editProject(p, offer){
 function offerProjectHtml(t){
   if(!can("projects")) return "";
   var p=t.projectId && projectById(t.projectId);
+  // Linked to a project this account cannot see (someone else's): say so, change nothing.
+  if(t.projectId && !p) return '<div class="panel" style="padding:10px 14px"><div class="tiny"><span class="muted">Project:</span> <span class="faint">linked to a project made by someone else</span></div></div>';
   return '<div class="panel" style="padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap">'+
     '<div class="tiny"><span class="muted">Project:</span> '+(p ? '<a href="#" id="tx-proj-open" class="strong">'+esc(p.name)+'</a> <span class="faint">· '+esc(p.type)+' · '+esc(projectPlace(p))+'</span>' : '<span class="faint">not linked</span>')+'</div>'+
     '<div style="display:flex; gap:6px">'+
@@ -5113,7 +5115,8 @@ function renderAccounts(){
     return '<tr class="clickable" data-u="'+u.id+'"><td class="strong">'+esc(u.name)+'</td><td class="mono tiny">'+esc(u.email)+'</td>'+
       '<td><span class="pill '+(u.role==="owner"?"accent":(u.role==="admin"?"info":"neutral"))+'">'+esc(ROLE_LABEL[u.role]||u.role)+'</span>'+
         (u.role!=="owner" && u.permissions ? ' <span class="pill warn" title="Access adjusted for this person">custom</span>' : '')+
-        (u.role!=="owner" && u.regions && Object.keys(u.regions).length ? ' <span class="pill info">'+esc(Object.keys(u.regions).map(function(k){ return k+": "+(u.regions[k]==="48 Region" ? "48" : "West Bank"); }).join(", "))+'</span>' : '')+'</td></tr>';
+        (u.role!=="owner" && u.regions && Object.keys(u.regions).length ? ' <span class="pill info">'+esc(Object.keys(u.regions).map(function(k){ return k+": "+(u.regions[k]==="48 Region" ? "48" : "West Bank"); }).join(", "))+'</span>' : '')+
+        (u.role!=="owner" && u.own && u.own.length ? ' <span class="pill info">'+esc(u.own.map(function(k){ return k+": own only"; }).join(", "))+'</span>' : '')+'</td></tr>';
   }).join("") : emptyRow(3,"No accounts.");
   $("acc-body").querySelectorAll("[data-u]").forEach(function(r){
     r.addEventListener("click", function(){ editAccount(byId(state.users, r.dataset.u)); });
@@ -5126,8 +5129,10 @@ function permsTableHtml(){
   return '<p class="eyebrow" style="margin-top:6px">What this account can see and change</p>'+
     '<div class="panel"><div class="table-wrap"><table id="u-perms"><tbody>'+
     pa.areas.map(function(a){
-      var regional=(pa.regional||[]).indexOf(a.key)>=0;
+      var regional=(pa.regional||[]).indexOf(a.key)>=0, ownable=(pa.ownable||[]).indexOf(a.key)>=0;
       return '<tr><td>'+esc(a.label)+'</td><td style="text-align:right; white-space:nowrap">'+
+        (ownable ? '<select data-own="'+a.key+'" aria-label="Whose '+esc(a.label)+'" style="width:auto; margin-right:8px; padding:4px 8px">'+
+          '<option value="">Everyone\'s</option><option value="1">Only their own</option></select>' : '')+
         (regional ? '<select data-region="'+a.key+'" aria-label="Region for '+esc(a.label)+'" style="width:auto; margin-right:8px; padding:4px 8px">'+
           '<option value="">All regions</option><option value="West Bank">West Bank only</option><option value="48 Region">48 only</option></select>' : '')+
         '<div class="segmented" data-area="'+a.key+'" style="display:inline-flex; flex-wrap:nowrap">'+
@@ -5136,19 +5141,20 @@ function permsTableHtml(){
     }).join("")+'</tbody></table></div></div>'+
     '<p class="tiny muted" id="u-perms-note"></p>';
 }
-function setPerms(levels, regions){
+function setPerms(levels, regions, own){
   document.querySelectorAll("#u-perms [data-area]").forEach(function(seg){
     var v=num(levels[seg.dataset.area]);
     seg.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(num(b.dataset.l)===v)); });
   });
   if(regions) document.querySelectorAll("#u-perms [data-region]").forEach(function(s){ s.value=regions[s.dataset.region]||""; });
+  document.querySelectorAll("#u-perms [data-own]").forEach(function(s){ s.value=(own||[]).indexOf(s.dataset.own)>=0 ? "1" : ""; });
   syncRegionSelects();
 }
 /* A region limit only means something where the area is not hidden. */
 function syncRegionSelects(){
   var owner=$("u-role") && val("u-role")==="owner";
-  document.querySelectorAll("#u-perms [data-region]").forEach(function(s){
-    var on=document.querySelector('#u-perms [data-area="'+s.dataset.region+'"] [aria-pressed="true"]');
+  document.querySelectorAll("#u-perms [data-region], #u-perms [data-own]").forEach(function(s){
+    var on=document.querySelector('#u-perms [data-area="'+(s.dataset.region||s.dataset.own)+'"] [aria-pressed="true"]');
     s.disabled = owner || !on || num(on.dataset.l)===0;
   });
 }
@@ -5159,6 +5165,9 @@ function readPerms(){
   });
   document.querySelectorAll("#u-perms [data-region]").forEach(function(s){ if(s.value && out[s.dataset.region]>0) regions[s.dataset.region]=s.value; });
   if(Object.keys(regions).length) out.regions=regions;
+  var own=[];
+  document.querySelectorAll("#u-perms [data-own]").forEach(function(s){ if(s.value && out[s.dataset.own]>0) own.push(s.dataset.own); });
+  if(own.length) out.own=own;
   return out;
 }
 function presetFor(role){
@@ -5166,7 +5175,7 @@ function presetFor(role){
   if(role==="owner"){ var all={}; pa.areas.forEach(function(a){ all[a.key]=Math.max.apply(null, a.levels); }); return all; }
   return Object.assign({}, pa.presets[role] || pa.presets.staff || {});
 }
-function samePerms(a, b){ return !a.regions && Object.keys(a).every(function(k){ return num(a[k])===num(b[k]); }); }
+function samePerms(a, b){ return !a.regions && !a.own && Object.keys(a).every(function(k){ return num(a[k])===num(b[k]); }); }
 function editAccount(u){
   var isNew=!u; var d=u||{name:"", email:"", role:"staff"};
   openForm((isNew?"Add":"Edit")+" account", [
@@ -5190,9 +5199,9 @@ function editAccount(u){
     $("u-perms").querySelectorAll("button").forEach(function(b){ b.disabled=owner; });
     syncRegionSelects();
     $("u-perms-note").textContent = owner ? "An owner sees and changes everything, and alone manages accounts, backups and the bin."
-      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. A region (West Bank only, 48 only) keeps offers, projects or contacts to that region. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
+      : "Hidden: the page is not shown at all. View: can look, cannot change. Edit: can look and change. A region (West Bank only, 48 only) keeps offers, projects or contacts to that region. Only their own: the account sees and changes only the projects it made. Sales and Admin are starting points: change any row for this person. Accounts, backups and the bin stay with the owner.";
   };
-  setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role), (u && u.regions) || {});
+  setPerms(u && u.role!=="owner" ? (u.access || presetFor(u.role)) : presetFor(d.role), (u && u.regions) || {}, (u && u.own) || []);
   syncOwner();
   $("u-role").addEventListener("change", function(){ setPerms(presetFor(val("u-role")), {}); syncOwner(); });
   $("u-perms").addEventListener("click", function(e){

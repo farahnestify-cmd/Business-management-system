@@ -104,4 +104,28 @@ class ProjectTest extends TestCase
         $this->putJson("/api/projects/$pid", ['workStage' => null])->assertOk();
         $this->assertNull(Project::find($pid)->work_stage);
     }
+
+    public function test_an_account_can_be_kept_to_the_projects_it_made(): void
+    {
+        $owner = User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']);
+        $sam = User::create(['name' => 'Sam', 'email' => 'sam@example.com', 'password' => 'secret123', 'role' => 'staff',
+            'permissions' => \App\Support\Permissions::clean(['projects' => 2, 'own' => ['projects', 'nonsense']])]);
+        $this->assertSame(['projects'], \App\Support\Permissions::own($sam));
+
+        $this->actingAs($owner);
+        $theirs = $this->postJson('/api/projects', ['name' => 'Owner villa', 'type' => 'Villa', 'region' => 'West Bank'])->assertCreated()->json('id');
+        $offer = $this->offer(['projectId' => (int) $theirs]);
+
+        $this->actingAs($sam);
+        $mine = $this->postJson('/api/projects', ['name' => 'Sam flat', 'type' => 'Apartment', 'region' => 'West Bank'])->assertCreated()->json('id');
+        $this->assertSame(['Sam flat'], array_column($this->getJson('/api/bootstrap')->json('projects'), 'name'));
+        $this->putJson("/api/projects/$mine", ['notes' => 'ok'])->assertOk();
+        $this->putJson("/api/projects/$theirs", ['notes' => 'no'])->assertForbidden();
+        $this->deleteJson("/api/projects/$theirs")->assertForbidden();
+        $this->postJson("/api/transactions/$offer/project", ['projectId' => (int) $mine])->assertForbidden();   // off someone else's project
+        // Nor can an offer be written for someone else's project.
+        $c = Client::first();
+        $this->postJson('/api/transactions', ['clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'Without Programming',
+            'date' => '2026-11-01', 'projectId' => (int) $theirs, 'lines' => []])->assertForbidden();
+    }
 }
