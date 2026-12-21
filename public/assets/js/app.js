@@ -2562,6 +2562,7 @@ function openDocIn(t, kind, updated){
   $("doc-style").hidden = kind!=="Quotation";
   $("doc-style").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.t===docState.style)); });
   $("doc-overlay").hidden=false;
+  if(typeof refreshLocalBtn==="function") refreshLocalBtn();
 }
 wireSegmented("doc-style", function(v){ docState.style=v; if(docState.t) openDoc(docState.t, docState.kind); });
 function addDays(iso, n){
@@ -2758,6 +2759,64 @@ function whatsappForm(c, t, kind){
   if(!num0) toast("No phone number on "+c.name+" — type it in", true);
 }
 
+/* ------------------------------------------------------------
+   Folders on THIS computer: once a folder is chosen here (Chrome or Edge),
+   each PDF goes into <that folder>/<client>/<file>.pdf instead of Downloads.
+   The browser allows it on the main computer (127.0.0.1) and, on the other
+   computers, once the system's address is marked as secure in the browser.
+   ------------------------------------------------------------ */
+var localDocs={ok: typeof window.showDirectoryPicker==="function"};
+function localDb(){
+  return new Promise(function(res, rej){
+    var rq=indexedDB.open("nestify-local", 1);
+    rq.onupgradeneeded=function(){ rq.result.createObjectStore("handles"); };
+    rq.onsuccess=function(){ res(rq.result); }; rq.onerror=function(){ rej(rq.error); };
+  });
+}
+function localDirGet(){
+  if(!localDocs.ok) return Promise.resolve(null);
+  return localDb().then(function(db){ return new Promise(function(res){
+    var rq=db.transaction("handles").objectStore("handles").get("docs");
+    rq.onsuccess=function(){ res(rq.result||null); }; rq.onerror=function(){ res(null); };
+  }); }).catch(function(){ return null; });
+}
+function localDirSet(h){
+  return localDb().then(function(db){ return new Promise(function(res){
+    var tx=db.transaction("handles", "readwrite"); if(h) tx.objectStore("handles").put(h, "docs"); else tx.objectStore("handles").delete("docs");
+    tx.oncomplete=function(){ res(); }; tx.onerror=function(){ res(); };
+  }); }).catch(function(){});
+}
+/* Called straight from the click, so the browser may ask for permission. */
+function localDirReady(){
+  return localDirGet().then(function(h){
+    if(!h) return null;
+    return h.queryPermission({mode:"readwrite"}).then(function(p){
+      return p==="granted" ? p : h.requestPermission({mode:"readwrite"});
+    }).then(function(p){ return p==="granted" ? h : null; }).catch(function(){ return null; });
+  });
+}
+function localDirWrite(h, pdf){
+  var t=docState.t, folder=String((t && t.clientName)||"Client").replace(/[\\\/:*?"<>|\x00-\x1F]+/g, " ").replace(/\s+/g," ").trim().replace(/^[. ]+|[. ]+$/g, "") || "Client";
+  return h.getDirectoryHandle(folder, {create:true}).then(function(d){ return d.getFileHandle(docFileName(), {create:true}); })
+    .then(function(f){ return f.createWritable(); })
+    .then(function(w){ return w.write(pdf.output("blob")).then(function(){ return w.close(); }); })
+    .then(function(){ return h.name+" › "+folder; });
+}
+function refreshLocalBtn(){
+  var b=$("doc-local"); if(!b) return;
+  b.hidden=!localDocs.ok;
+  if(localDocs.ok) localDirGet().then(function(h){ b.textContent = h ? "This computer: "+h.name : "Folder on this computer…"; });
+}
+$("doc-local").addEventListener("click", function(){
+  localDirGet().then(function(h){
+    if(h && !window.confirm("PDFs from this computer go into \""+h.name+"\", a folder per client.\n\nOK: choose another folder. Cancel: keep this one.")) return;
+    return window.showDirectoryPicker({id:"nestify-docs", mode:"readwrite", startIn:"documents"}).then(function(dir){
+      return localDirSet(dir).then(function(){ refreshLocalBtn(); toast("PDFs from this computer will go into "+dir.name+", a folder per client"); });
+    }).catch(function(e){ if(e && e.name!=="AbortError") toast(e.message||"Could not use that folder", true); });
+  });
+});
+refreshLocalBtn();
+
 /* A downloaded document is also kept on the main computer: Price offers › the client › the file. */
 function keepDocCopy(pdf){
   var t=docState.t; if(!t) return Promise.resolve(null);
@@ -2772,7 +2831,17 @@ function keptMsg(res){
 $("doc-pdf").addEventListener("click", function(){
   var btn=this; if(btn.disabled) return;
   var label=btn.textContent; btn.disabled=true; btn.textContent="Preparing…";
-  ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); return keepDocCopy(pdf).then(function(res){ toast(keptMsg(res)); }); })
+  var local=localDirReady();   // asked now, while the click still counts
+  ensurePdfLibs().then(docToPdf).then(function(pdf){
+    return local.then(function(h){
+      /* A folder chosen on this computer takes the file; otherwise it downloads as usual. */
+      var here = h ? localDirWrite(h, pdf).catch(function(e){ toast("Could not write in the folder on this computer — downloading instead", true); pdf.save(docFileName()); return null; })
+        : Promise.resolve(pdf.save(docFileName())).then(function(){ return null; });
+      return here.then(function(where){
+        return keepDocCopy(pdf).then(function(res){ toast(where ? "PDF saved in "+where : keptMsg(res)); });
+      });
+    });
+  })
     .catch(function(e){ toast(e.message || "Could not build the PDF — please try again", true); })
     .then(function(){ btn.disabled=false; btn.textContent=label; });
 });

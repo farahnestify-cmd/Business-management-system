@@ -837,6 +837,7 @@
           <button type="button" data-t="plain">Plain</button>
         </div>
         <button class="btn sm" type="button" id="doc-full" title="See the document on the whole screen (Esc to return)">Full screen</button>
+        <button class="btn sm" type="button" id="doc-local" hidden title="Keep the PDFs in folders on this computer too">Folder on this computer…</button>
         <button class="btn sm primary" type="button" id="doc-pdf">Download PDF</button>
         <button class="btn sm" type="button" id="doc-print">Print</button>
         <button class="btn quiet sm" type="button" id="doc-close">Close</button>
