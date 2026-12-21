@@ -46,4 +46,29 @@ class CoverSizeTest extends TestCase
         $this->postJson("/api/transactions/$id/colours", $right)->assertOk();
         $this->assertSame([$black147->id, $black120->id], [$l147->fresh()->cover_id, $l120->fresh()->cover_id]);
     }
+
+    public function test_one_colour_is_saved_with_a_count_for_each_size(): void
+    {
+        $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
+        // A colour kept before sizes existed becomes the 147 one, and the 120 one is added.
+        $old = Cover::create(['name' => 'Black Matte', 'line' => 'Q', 'finish' => 'Matte', 'stock_on_hand' => 9]);
+        $this->postJson('/api/cover_sizes', ['id' => $old->id, 'name' => 'Black Matte', 'line' => 'Q', 'finish' => 'Matte',
+            'cost' => 2, 'reorderThreshold' => 3, 'stock' => ['120' => 5, '147' => 12]])->assertOk();
+        $this->assertSame('147', $old->fresh()->size);
+        $this->assertSame(12, (int) $old->fresh()->stock_on_hand);
+        $new = Cover::where('size', '120')->first();
+        $this->assertSame([5, 'Black Matte', 3], [(int) $new->stock_on_hand, $new->name, (int) $new->reorder_threshold]);
+
+        // Saving again updates both, and renames them together.
+        $this->postJson('/api/cover_sizes', ['id' => $new->id, 'name' => 'Black Mat', 'line' => 'Q', 'finish' => 'Matte',
+            'stock' => ['120' => 7, '147' => 10]])->assertOk();
+        $this->assertSame(2, Cover::where('name', 'Black Mat')->count());
+        $this->assertSame([7, 10], [(int) $new->fresh()->stock_on_hand, (int) $old->fresh()->stock_on_hand]);
+        $this->assertSame(2, Cover::count());
+
+        // A new colour in one size only.
+        $this->postJson('/api/cover_sizes', ['name' => 'Gold Glossy', 'line' => 'Q', 'finish' => 'Glossy', 'stock' => ['120' => null, '147' => 4]])->assertOk();
+        $this->assertSame(['147'], Cover::where('name', 'Gold Glossy')->pluck('size')->all());
+        $this->postJson('/api/cover_sizes', ['name' => 'X', 'line' => 'Q', 'finish' => 'Glossy', 'stock' => ['120' => null, '147' => null]])->assertStatus(422);
+    }
 }

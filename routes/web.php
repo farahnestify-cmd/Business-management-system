@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\OfferSetController;
 use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\Api\PrintJobController;
+use App\Http\Controllers\Api\CoverSizesController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PurchaseOrderController;
@@ -74,6 +75,7 @@ Route::middleware('auth')->group(function () {
         Route::post('undo/{token}', [DataController::class, 'undo'])->where('token', '[A-Za-z0-9]{32}');
 
         Route::post('stock_order', [RecordController::class, 'arrange'])->middleware('perm:inventory,2');
+        Route::post('cover_sizes', [CoverSizesController::class, 'save'])->middleware('perm:inventory,2');
         Route::middleware('perm:settings,2')->group(function () {
             Route::put('settings', [SettingsController::class, 'update']);
             Route::put('brand/{which}', [SettingsController::class, 'saveImage'])->whereIn('which', ['logo', 'hero']);
