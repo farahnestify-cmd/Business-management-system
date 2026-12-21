@@ -1253,7 +1253,7 @@ function openTxIn(id){
       '<div class="kv"><span class="k">Client</span><span class="v">'+esc(t.clientName||"")+'</span></div>'+
       '<div class="kv"><span class="k">Region</span><span class="v">'+esc(t.region||"")+'</span></div>'+
       (t.site ? '<div class="kv"><span class="k">Site</span><span class="v">'+esc(t.site)+'</span></div>' : '')+
-      (t.engineer ? '<div class="kv"><span class="k">Engineer in charge</span><span class="v">'+esc(t.engineer)+'</span></div>' : '')+
+      (t.engineer ? '<div class="kv"><span class="k">Responsible engineer</span><span class="v">'+esc(t.engineer)+'</span></div>' : '')+
       (t.soldBy ? '<div class="kv"><span class="k">Sold by</span><span class="v">'+esc(t.soldBy)+'</span></div>' : '')+
       (t.createdByName && t.createdByName!==t.soldBy ? '<div class="kv"><span class="k">Written by</span><span class="v">'+esc(t.createdByName)+'</span></div>' : '')+
       '<div class="kv"><span class="k">Dated</span><span class="v">'+fmtDate(txDocDate(t))+'</span></div>'+
@@ -2453,7 +2453,7 @@ function openDocIn(t, kind, updated){
     '<div class="d-warranty"><div><span>Covered from</span><b>'+(w.start ? fmtDate(w.start) : "—")+'</b></div>'+
       '<div><span>Covered until</span><b>'+(w.until ? fmtDate(w.until) : "—")+'</b></div></div>' :
     '<div class="d-meta">'+
-      '<div><div class="k">Prepared for</div><div class="v">'+esc(clientAddress(t))+(t.engineer ? '<br>Engineer: '+esc(t.engineer) : '')+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
+      '<div><div class="k">Prepared for</div><div class="v">'+esc(clientAddress(t))+(t.engineer ? '<br>Responsible engineer: '+esc(t.engineer) : '')+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
       '<div><div class="k">'+(t.site ? "Site" : "Region")+'</div><div class="v">'+esc(t.site||t.region||"")+'</div></div>'+
       '<div><div class="k">Scope</div><div class="v">'+esc(t.serviceType==="With Programming"?"Supply and programming":"Supply only")+'</div></div>'+
       '<div><div class="k">'+(kind==="Quotation"?"Valid until":"Reference")+'</div><div class="v">'+
@@ -2490,7 +2490,7 @@ function openDocIn(t, kind, updated){
     var cover =
       '<div class="d-cover">'+
         '<div class="d-cover-top"><div><div>Subject: Price Offer</div><div>To: '+esc(clientAddress(t))+'</div>'+
-          (t.engineer ? '<div>Engineer: '+esc(t.engineer)+'</div>' : '')+(t.site ? '<div>Project: '+esc(t.site)+'</div>' : '')+'<div>Date Issued: '+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
+          (t.engineer ? '<div>Responsible engineer: '+esc(t.engineer)+'</div>' : '')+(t.site ? '<div>Project: '+esc(t.site)+'</div>' : '')+'<div>Date Issued: '+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
           '<div class="r">Offer No.: '+esc(refMap[kind])+'</div></div>'+
         '<div class="d-cover-mid">'+logoOrName(true)+'<div class="d-cover-tag">Price Offer</div></div>'+
         '<div class="d-cover-foot">'+esc(s.coverNote||"")+'</div>'+
@@ -5187,7 +5187,7 @@ function workbookSheets(){
       "Programming fee":r2(it.programmingFee), "Cover add-on":r2(it.priceAddOn)}; });
   var sheets=[
     ["Deals", state.transactions.map(function(t){ return {"Reference":t.refNo, "Date":txDocDate(t), "Client":t.clientName, "Client type":t.clientType,
-      "Region":t.region, "Site":t.site||"", "Engineer":t.engineer||"", "Sold by":t.soldBy||"", "Stage":t.status, "Currency":txCur(t), "Rate per $1":txRate(t), "Subtotal":r2(txSubtotal(t)), "Discount %":r2(num(t.discountPct)*100), "Discount":r2(txDiscount(t)), "VAT":r2(txVat(t)), "Total":r2(txTotal(t)),
+      "Region":t.region, "Site":t.site||"", "Responsible engineer":t.engineer||"", "Sold by":t.soldBy||"", "Stage":t.status, "Currency":txCur(t), "Rate per $1":txRate(t), "Subtotal":r2(txSubtotal(t)), "Discount %":r2(num(t.discountPct)*100), "Discount":r2(txDiscount(t)), "VAT":r2(txVat(t)), "Total":r2(txTotal(t)),
       "Paid":r2(txPaid(t)), "Balance":r2(txBalance(t)), "Total ($)":r2(toBase(t,txTotal(t))), "Cost of goods ($)":r2(txCOGS(t)), "Margin ($)":r2(txMargin(t)), "Invoiced on":t.invoiceDate||"", "Delivered on":t.deliveredDate||"",
       "Cancelled by":t.cancelledByName||"", "Cancelled on":(t.cancelledAt||"").slice(0,10), "Why cancelled":t.cancelReason||""}; })],
     ["Deal lines", [].concat.apply([], state.transactions.map(function(t){ return (t.lineItems||[]).map(function(li){
