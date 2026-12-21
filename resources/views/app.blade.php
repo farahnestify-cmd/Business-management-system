@@ -741,7 +741,9 @@
         <div class="field"><label>Deal type</label><div class="choice" id="of-type">
           <label><input type="radio" name="oftype" value="Direct" checked><span>Direct project</span></label>
           <label><input type="radio" name="oftype" value="Partner"><span>Partner</span></label>
-        </div></div>
+        </div>
+          <div id="of-engineer-wrap" hidden style="margin-top:8px"><label for="of-engineer">Engineer in charge (optional)</label>
+            <input id="of-engineer" type="text" placeholder="The partner's engineer on this job" autocomplete="off"></div></div>
         <div class="field"><label>Programming</label><div class="choice" id="of-service">
           <label><input type="radio" name="ofservice" value="With Programming" checked><span>Included</span></label>
           <label><input type="radio" name="ofservice" value="Without Programming"><span>Supply only</span></label>

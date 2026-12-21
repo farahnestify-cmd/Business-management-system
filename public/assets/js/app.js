@@ -1153,7 +1153,7 @@ function salesFiltered(rows){
     if(f.region && t.region!==f.region) return false;
     if(f.seller && (t.soldBy||"").trim()!==f.seller) return false;
     if(f.month && monthKey(txDocDate(t))!==f.month) return false;
-    return matchesQ(f.q, [t.refNo, t.rootRef, t.clientName, t.site, t.soldBy, t.notes, t.tableTitle, t.status, t.createdByName]
+    return matchesQ(f.q, [t.refNo, t.rootRef, t.clientName, t.site, t.engineer, t.soldBy, t.notes, t.tableTitle, t.status, t.createdByName]
       .concat((t.lineItems||[]).map(function(li){ return li.name; })));
   });
 }
@@ -1253,6 +1253,7 @@ function openTxIn(id){
       '<div class="kv"><span class="k">Client</span><span class="v">'+esc(t.clientName||"")+'</span></div>'+
       '<div class="kv"><span class="k">Region</span><span class="v">'+esc(t.region||"")+'</span></div>'+
       (t.site ? '<div class="kv"><span class="k">Site</span><span class="v">'+esc(t.site)+'</span></div>' : '')+
+      (t.engineer ? '<div class="kv"><span class="k">Engineer in charge</span><span class="v">'+esc(t.engineer)+'</span></div>' : '')+
       (t.soldBy ? '<div class="kv"><span class="k">Sold by</span><span class="v">'+esc(t.soldBy)+'</span></div>' : '')+
       (t.createdByName && t.createdByName!==t.soldBy ? '<div class="kv"><span class="k">Written by</span><span class="v">'+esc(t.createdByName)+'</span></div>' : '')+
       '<div class="kv"><span class="k">Dated</span><span class="v">'+fmtDate(txDocDate(t))+'</span></div>'+
@@ -1482,6 +1483,7 @@ function openComposer(tx, mode){
   $("of-site").value = src ? (src.site||"") : "";
   $("of-table-title").value = src ? (src.tableTitle||"") : "";
   $("of-sal").value = src ? txSalutation(src) : "";
+  $("of-engineer").value = src ? (src.engineer||"") : "";
   setDiscount(src && num(src.discountPct)>0 ? "custom" : "none", src ? num(src.discountPct) : 0);
   /* New offers are stamped with whoever writes them; anyone can be named instead. */
   $("of-seller").value = src ? (src.soldBy||"") : (state.user ? state.user.name : "");
@@ -1531,7 +1533,7 @@ function saveDraft(){
     window.localStorage.setItem(draftKey(), JSON.stringify({savedAt:new Date().toISOString(),
       offer:{mode:state.offer.mode, reviseOf:state.offer.reviseOf, setId:state.offer.setId||"", lines:state.offer.lines, milestones:state.offer.milestones||[],
         paidStages:state.offer.paidStages||[], ref:state.offer.ref||"", currency:state.offer.currency||"USD", fxRate:state.offer.fxRate||1},
-      fields:{client:val("of-client"), region:val("of-region"), date:val("of-date"), site:val("of-site"), tableTitle:val("of-table-title"), sal:val("of-sal"), disc:val("of-disc"), discPick:val("of-disc-pick"), seller:val("of-seller"),
+      fields:{client:val("of-client"), region:val("of-region"), date:val("of-date"), site:val("of-site"), tableTitle:val("of-table-title"), sal:val("of-sal"), engineer:val("of-engineer"), disc:val("of-disc"), discPick:val("of-disc-pick"), seller:val("of-seller"),
         paid:val("of-paid"), method:val("of-method"), due:val("of-due"), notes:val("of-notes"), type:radioVal("oftype"), service:radioVal("ofservice")}}));
   }catch(e){}
 }
@@ -1551,7 +1553,7 @@ function restoreDraft(d){
     currency:o.currency||"USD", fxRate:num(o.fxRate)||1};
   fillCurrencySelect();
   $("of-client").value=f.client||""; $("of-region").value=f.region||"West Bank"; $("of-date").value=f.date||todayISO();
-  $("of-site").value=f.site||""; $("of-table-title").value=f.tableTitle||""; $("of-sal").value=f.sal||""; setDiscount(f.discPick||"custom", num(f.disc)/100); $("of-seller").value=f.seller||""; $("of-paid").value=f.paid||0; $("of-method").value=f.method||"Cash";
+  $("of-site").value=f.site||""; $("of-table-title").value=f.tableTitle||""; $("of-sal").value=f.sal||""; $("of-engineer").value=f.engineer||""; setDiscount(f.discPick||"custom", num(f.disc)/100); $("of-seller").value=f.seller||""; $("of-paid").value=f.paid||0; $("of-method").value=f.method||"Cash";
   $("of-due").value=f.due||""; $("of-notes").value=f.notes||"";
   setRadio("oftype", f.type||"Direct"); setRadio("ofservice", f.service||"With Programming");
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = asRevision;
@@ -2000,6 +2002,8 @@ function renderComposerIn(){
     : (state.offer.editId ? (/-V\d+$/.test(state.offer.ref) ? state.offer.ref : state.offer.ref.slice(0,4) + regionCode(ctx.region) + typeCode(ctx.type) + state.offer.ref.slice(6))
     : buildRef(ym, regionCode(ctx.region), typeCode(ctx.type), nextSeq(ym)));
   renderSetPicker();
+  /* A partner deal can name the partner's engineer in charge. */
+  $("of-engineer-wrap").hidden = ctx.type!=="Partner";
   var cta=$("of-ctype-all");
   if(cta){
     var hasCombo=state.offer.lines.some(function(l){ return l.kind==="combo"; });
@@ -2265,6 +2269,7 @@ $("of-save").addEventListener("click", function(){
     clientId:ctx.client.id, region:ctx.region, dealType:ctx.type, serviceType:ctx.service,
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
     site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"), salutation:val("of-sal")||"none",
+    engineer:ctx.type==="Partner" ? (val("of-engineer").trim()||null) : null,
     salesOrder:isOrder, warrantyMonths:val("of-warranty")==="" ? null : valNum("of-warranty"),
     paid:paid, method:val("of-method"), chequeNo:val("of-cq-no")||null, chequeBank:val("of-cq-bank")||null, chequeDue:val("of-cq-due")||null, setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
@@ -2448,7 +2453,7 @@ function openDocIn(t, kind, updated){
     '<div class="d-warranty"><div><span>Covered from</span><b>'+(w.start ? fmtDate(w.start) : "—")+'</b></div>'+
       '<div><span>Covered until</span><b>'+(w.until ? fmtDate(w.until) : "—")+'</b></div></div>' :
     '<div class="d-meta">'+
-      '<div><div class="k">Prepared for</div><div class="v">'+esc(clientAddress(t))+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
+      '<div><div class="k">Prepared for</div><div class="v">'+esc(clientAddress(t))+(t.engineer ? '<br>Engineer: '+esc(t.engineer) : '')+(client.phone?'<br>'+esc(client.phone):"")+'</div></div>'+
       '<div><div class="k">'+(t.site ? "Site" : "Region")+'</div><div class="v">'+esc(t.site||t.region||"")+'</div></div>'+
       '<div><div class="k">Scope</div><div class="v">'+esc(t.serviceType==="With Programming"?"Supply and programming":"Supply only")+'</div></div>'+
       '<div><div class="k">'+(kind==="Quotation"?"Valid until":"Reference")+'</div><div class="v">'+
@@ -2485,7 +2490,7 @@ function openDocIn(t, kind, updated){
     var cover =
       '<div class="d-cover">'+
         '<div class="d-cover-top"><div><div>Subject: Price Offer</div><div>To: '+esc(clientAddress(t))+'</div>'+
-          (t.site ? '<div>Project: '+esc(t.site)+'</div>' : '')+'<div>Date Issued: '+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
+          (t.engineer ? '<div>Engineer: '+esc(t.engineer)+'</div>' : '')+(t.site ? '<div>Project: '+esc(t.site)+'</div>' : '')+'<div>Date Issued: '+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+
           '<div class="r">Offer No.: '+esc(refMap[kind])+'</div></div>'+
         '<div class="d-cover-mid">'+logoOrName(true)+'<div class="d-cover-tag">Price Offer</div></div>'+
         '<div class="d-cover-foot">'+esc(s.coverNote||"")+'</div>'+
@@ -5182,7 +5187,7 @@ function workbookSheets(){
       "Programming fee":r2(it.programmingFee), "Cover add-on":r2(it.priceAddOn)}; });
   var sheets=[
     ["Deals", state.transactions.map(function(t){ return {"Reference":t.refNo, "Date":txDocDate(t), "Client":t.clientName, "Client type":t.clientType,
-      "Region":t.region, "Site":t.site||"", "Sold by":t.soldBy||"", "Stage":t.status, "Currency":txCur(t), "Rate per $1":txRate(t), "Subtotal":r2(txSubtotal(t)), "Discount %":r2(num(t.discountPct)*100), "Discount":r2(txDiscount(t)), "VAT":r2(txVat(t)), "Total":r2(txTotal(t)),
+      "Region":t.region, "Site":t.site||"", "Engineer":t.engineer||"", "Sold by":t.soldBy||"", "Stage":t.status, "Currency":txCur(t), "Rate per $1":txRate(t), "Subtotal":r2(txSubtotal(t)), "Discount %":r2(num(t.discountPct)*100), "Discount":r2(txDiscount(t)), "VAT":r2(txVat(t)), "Total":r2(txTotal(t)),
       "Paid":r2(txPaid(t)), "Balance":r2(txBalance(t)), "Total ($)":r2(toBase(t,txTotal(t))), "Cost of goods ($)":r2(txCOGS(t)), "Margin ($)":r2(txMargin(t)), "Invoiced on":t.invoiceDate||"", "Delivered on":t.deliveredDate||"",
       "Cancelled by":t.cancelledByName||"", "Cancelled on":(t.cancelledAt||"").slice(0,10), "Why cancelled":t.cancelReason||""}; })],
     ["Deal lines", [].concat.apply([], state.transactions.map(function(t){ return (t.lineItems||[]).map(function(li){
