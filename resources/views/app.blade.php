@@ -262,10 +262,11 @@
         <div id="inv-pane-deliver" hidden>
           <div class="section">
             <div class="section-head">
-              <div><h2>To deliver</h2><p class="sub">Invoiced items not handed over yet. Open a deal and press Deliver once the stock is in — whatever is on the shelf goes out, the rest stays here.</p></div>
+              <div><h2>To deliver</h2><p class="sub">Invoiced items not handed over yet. Whatever is on the shelf can go out with one click; the rest stays here until the stock arrives. Covers go through the print list.</p></div>
+              <button class="btn sm primary" type="button" id="deliver-all" hidden>Deliver everything ready</button>
             </div>
             <div class="panel"><div class="table-wrap"><table>
-              <thead><tr><th>Deal</th><th>Client</th><th>Item</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Still to deliver</th><th>Status</th></tr></thead>
+              <thead><tr><th>Deal</th><th>Client</th><th>Item</th><th class="num">Ordered</th><th class="num">Delivered</th><th class="num">Still to deliver</th><th>Status</th><th></th></tr></thead>
               <tbody id="deliver-body"></tbody>
             </table></div></div>
           </div>

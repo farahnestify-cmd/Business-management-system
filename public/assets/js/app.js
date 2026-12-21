@@ -316,12 +316,29 @@ function coversPending(t){
   withClient+=sum((state.deliveries||[]).filter(function(d){ return d.type==="out" && lineIds.indexOf(d.lineId)>=0 && (d.coverQty==null || num(d.coverQty)>0); }),
     function(d){ return d.coverQty==null ? num(d.qty) : num(d.coverQty); });
   var printed=sum(jobs.filter(function(j){ return j.status==="printed"; }), function(j){ return num(j.qty); });
+  var atPrinter=sum(jobs.filter(function(j){ return j.status==="to_print"; }), function(j){ return num(j.qty); });
   var toPrint=Math.max(0, need-withClient-printed);
-  return {toPrint:toPrint, printed:printed, any:toPrint+printed>0};
+  var notSent=Math.max(0, toPrint-atPrinter);
+  return {toPrint:toPrint, notSent:notSent, atPrinter:Math.min(atPrinter, toPrint), printed:printed, any:toPrint+printed>0};
 }
 function coversPendingText(t){
   var p=coversPending(t); if(!p.any) return "";
-  return [p.toPrint ? p.toPrint+" cover"+(p.toPrint>1?"s":"")+" still to print" : "", p.printed ? p.printed+" printed, to hand to the client" : ""].filter(Boolean).join(" · ");
+  return [p.notSent ? p.notSent+" cover"+(p.notSent>1?"s":"")+" not sent to print yet" : "", p.atPrinter ? p.atPrinter+" at the printer" : "",
+    p.printed ? p.printed+" printed, to hand to the client" : ""].filter(Boolean).join(" · ");
+}
+/* Hand over whatever is on the shelf for a deal, in one click. */
+function deliverReady(t, done){
+  send("POST", "transactions/"+t.id+"/deliver", {}, function(res){
+    var fresh=byId(state.transactions, t.id)||t, covers=coversPendingText(fresh);
+    toast((res && res.complete ? t.refNo+" is fully delivered" : t.refNo+" delivered what is in stock"+((res&&res.waiting&&res.waiting.length) ? " — still to come: "+listQty(res.waiting) : ""))+
+      (covers ? ". Covers: "+covers : ""), false, res && res.undo);
+    if(done) done(res);
+  });
+}
+/* Invoiced deals with something on the shelf ready to hand over. */
+function readyToDeliver(){
+  return state.transactions.filter(function(t){ return t.status==="Invoiced" && isLive(t); })
+    .map(function(t){ return {t:t, plan:deliveryPlan(t)}; }).filter(function(x){ return x.plan.now.length; });
 }
 function deliveredSome(t){ return (t.lineItems||[]).some(function(li){ return num(li.deliveredQty)>0; }); }
 /* What a delivery would hand over now and what would still wait for stock.
@@ -1494,12 +1511,7 @@ function advance(t, next){
   if(next==="Cancelled") return cancelDeal(t);
   if(next==="Delivered"){
     /* Hands over what is on the shelf; anything short waits on the To deliver list. */
-    send("POST", "transactions/"+t.id+"/deliver", {}, function(res){
-      closeDrawer();
-      var fresh=byId(state.transactions, t.id)||t, covers=coversPendingText(fresh);
-      toast((res && res.complete ? t.refNo+" is fully delivered" : t.refNo+" part delivered — still to come: "+listQty((res&&res.waiting)||[]))+
-        (covers ? ". Covers: "+covers : ""), false, res && res.undo);
-    });
+    deliverReady(t, function(){ closeDrawer(); });
     return;
   }
   if(next==="Agreement"){
@@ -3727,11 +3739,24 @@ function toDeliverRows(){
     (t.lineItems||[]).forEach(function(li){
       var left=lineLeft(li); if(!left) return;
       var r=sum(plan.now.filter(function(x){ return x.li===li; }), function(x){ return x.qty; });
-      rows.push({t:t, li:li, left:left, ready:r});
+      /* The deal's button sits on its first row that has something ready. */
+      var first=r>0 && !rows.some(function(x){ return x.t===t && x.ready>0; });
+      rows.push({t:t, li:li, left:left, ready:r, first:first});
     });
   });
   return rows;
 }
+/* Every invoiced deal with something on the shelf, one after the other. */
+$("deliver-all").addEventListener("click", function(){
+  var list=readyToDeliver(); if(!list.length) return;
+  if(!window.confirm("Deliver what is on the shelf for "+list.length+" deal"+(list.length>1?"s":"")+"? Anything short keeps waiting here.")) return;
+  var btn=this; btn.disabled=true; var done=0;
+  (function next(){
+    if(!list.length){ reload().then(function(){ btn.disabled=false; toast(done+" deal"+(done===1?"":"s")+" delivered — covers still go through the print list"); }); return; }
+    var x=list.shift();
+    api("POST", "transactions/"+x.t.id+"/deliver", {}).then(function(){ done++; next(); }, function(e){ toast(x.t.refNo+": "+(e.message||"could not deliver"), true); next(); });
+  })();
+});
 function renderToDeliver(){
   var rows=toDeliverRows();
   $("deliver-body").innerHTML = rows.length ? rows.map(function(r){
@@ -3739,8 +3764,15 @@ function renderToDeliver(){
       : (r.ready>0 ? '<span class="pill warn">'+r.ready+' ready</span>' : '<span class="pill bad">Waiting for stock</span>');
     return '<tr class="clickable" data-dt="'+r.t.id+'"><td class="mono">'+esc(r.t.refNo)+'<div class="tiny faint">'+fmtDate(r.t.invoiceDate)+'</div></td>'+
       '<td class="strong">'+esc(r.t.clientName||"")+'</td><td>'+esc(r.li.name)+(r.li.kind==="combo" ? '<div class="tiny faint">'+esc(comboDetail(r.li))+'</div>' : '')+'</td>'+
-      '<td class="num">'+num(r.li.qty)+'</td><td class="num">'+num(r.li.deliveredQty)+'</td><td class="num strong">'+r.left+'</td><td>'+st+'</td></tr>';
-  }).join("") : emptyRow(7,"Everything invoiced has been delivered.");
+      '<td class="num">'+num(r.li.qty)+'</td><td class="num">'+num(r.li.deliveredQty)+'</td><td class="num strong">'+r.left+'</td><td>'+st+'</td>'+
+      '<td style="text-align:right">'+(r.ready>0 && can("sales",2) && r.first ? '<button class="btn sm primary" type="button" data-dnow="'+r.t.id+'" style="white-space:nowrap">Deliver what is ready</button>' : '')+'</td></tr>';
+  }).join("") : emptyRow(8,"Everything invoiced has been delivered.");
+  var ready=readyToDeliver();
+  $("deliver-all").hidden=!ready.length || !can("sales",2);
+  $("deliver-all").textContent="Deliver everything ready ("+ready.length+" deal"+(ready.length===1?"":"s")+")";
+  $("deliver-body").querySelectorAll("[data-dnow]").forEach(function(b){
+    b.addEventListener("click", function(e){ e.stopPropagation(); var t=byId(state.transactions, b.dataset.dnow); if(t){ b.disabled=true; deliverReady(t); } });
+  });
   $("deliver-body").querySelectorAll("[data-dt]").forEach(function(r){
     r.addEventListener("click", function(){ setView("sales"); openTx(r.dataset.dt); });
   });
@@ -5290,6 +5322,23 @@ function alertsNow(){
     ms.forEach(function(m){ if(!m.paid && m.dueDate && m.dueDate<=today) push("pay:"+t.id+":"+m.id, m.dueDate, m.label||"payment stage", m.amount); });
     if(!ms.length && t.dueDate && t.dueDate<=today && txBalance(t)>0.004) push("due:"+t.id+":"+t.dueDate, t.dueDate, "balance", txBalance(t));
   });
+  /* Items that were waiting are now on the shelf: one click delivers them. */
+  if(can("sales",2)) readyToDeliver().forEach(function(x){
+    var t=x.t;
+    out.push({key:"deliver:"+t.id+":"+x.plan.now.map(function(r){ return r.li.id+"x"+r.qty; }).join(","), sev:"warn", kind:"Deliver",
+      title:"Ready to deliver: "+(t.clientName||"")+" — "+t.refNo,
+      detail:listQty(x.plan.now)+(x.plan.later.length ? " · still waiting: "+listQty(x.plan.later) : ""),
+      act:{label:"Deliver now", fn:function(){ deliverReady(t, function(){ openAlerts(); }); }},
+      go:function(){ setView("sales"); openTx(t.id); }});
+  });
+  /* Bases went out, but their covers were not sent to print yet. */
+  if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && deliveredSome(t); }).forEach(function(t){
+    var p=coversPending(t); if(!p.notSent) return;
+    out.push({key:"covers:"+t.id+":"+p.notSent, sev:"warn", kind:"Covers",
+      title:"Covers not sent to print: "+(t.clientName||"")+" — "+t.refNo,
+      detail:"The bases were delivered; "+p.notSent+" cover"+(p.notSent>1?"s are":" is")+" not sent to the printer yet",
+      go:function(){ setView("sales"); openTx(t.id); }});
+  });
   return sortBy(out, function(a){ return (a.sev==="bad"?"0":"1")+a.title; });
 }
 function renderBell(){
@@ -5330,13 +5379,17 @@ function openAlerts(){
     '</div>'+
     '<div class="panel"><div class="table-wrap"><table><tbody>'+
       (list.length ? list.map(function(a, i){
-        return '<tr class="clickable" data-al="'+i+'"><td style="width:1%"><span class="pill '+a.sev+'">'+(a.key.indexOf("stock")===0?"Stock":"Payment")+'</span></td>'+
-          '<td><div class="strong">'+esc(a.title)+'</div><div class="tiny muted">'+esc(a.detail)+'</div></td></tr>';
+        return '<tr class="clickable" data-al="'+i+'"><td style="width:1%"><span class="pill '+a.sev+'">'+(a.kind || (a.key.indexOf("stock")===0?"Stock":"Payment"))+'</span></td>'+
+          '<td><div class="strong">'+esc(a.title)+'</div><div class="tiny muted">'+esc(a.detail)+'</div></td>'+
+          '<td style="width:1%; text-align:right">'+(a.act ? '<button class="btn sm primary" type="button" data-act="'+i+'" style="white-space:nowrap">'+esc(a.act.label)+'</button>' : '')+'</td></tr>';
       }).join("") : emptyRow(2, "All clear — nothing needs you right now."))+
     '</tbody></table></div></div>';
   openDrawer("Notifications"+(list.length ? " · "+list.length : ""), html);
   $("drawer-body").querySelectorAll("[data-al]").forEach(function(r){
-    r.addEventListener("click", function(){ closeDrawer(); list[Number(r.dataset.al)].go(); });
+    r.addEventListener("click", function(e){ if(e.target.closest("[data-act]")) return; closeDrawer(); list[Number(r.dataset.al)].go(); });
+  });
+  $("drawer-body").querySelectorAll("[data-act]").forEach(function(b){
+    b.addEventListener("click", function(){ b.disabled=true; list[Number(b.dataset.act)].act.fn(); });
   });
   if($("al-toggle")) $("al-toggle").addEventListener("click", function(){
     if(on){ try{ localStorage.setItem(desktopKey()+".on","0"); }catch(e){} openAlerts(); return; }
