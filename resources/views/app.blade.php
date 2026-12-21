@@ -101,8 +101,6 @@
           <div class="section-head">
             <div class="segmented" id="sales-filter">
               <button type="button" data-f="open" aria-pressed="true">Open</button>
-              <button type="button" data-f="mine">Mine</button>
-              <button type="button" data-f="fromsales">From sales</button>
               <button type="button" data-f="all">All</button>
               <button type="button" data-f="orders">Sales orders</button>
               <button type="button" data-f="Quotation">Quotations</button>
@@ -121,6 +119,8 @@
             <select data-sf="region" aria-label="Region"><option value="">All regions</option><option>West Bank</option><option>48 Region</option></select>
             <select data-sf="seller" aria-label="Sold by"></select>
             <select data-sf="month" aria-label="Month"></select>
+            <button class="btn sm" type="button" data-who="mine" aria-pressed="false" title="Sold by you or written from your account">Mine</button>
+            <button class="btn sm" type="button" data-who="fromsales" aria-pressed="false" title="Written by the sales team (staff accounts)">From sales</button>
             <button class="btn quiet sm" type="button" id="sf-clear" hidden>Clear filters</button>
           </div>
           <div class="panel"><div class="table-wrap"><table>

@@ -1093,23 +1093,20 @@ $("attn").addEventListener("click", openAttention);
 function myName(){ return state.user ? String(state.user.name||"").trim().toLowerCase() : ""; }
 function salesRows(){
   var f=state.filters.sales, rows=state.transactions;
-  if(f==="mine"){
-    /* Sold by me, or written from my account. */
-    var me=myName();
-    return rows.filter(function(t){ return isLive(t) && ((me && (t.soldBy||"").trim().toLowerCase()===me) || (state.user && t.createdBy===state.user.id)); });
-  }
-  if(f==="fromsales") return rows.filter(function(t){ return isLive(t) && t.fromSales; });
   if(f==="orders") return rows.filter(function(t){ return t.kind==="order"; });
   if(f==="open") return rows.filter(function(t){ return isLive(t) && t.status!=="Delivered"; });
   if(f==="all") return rows;
   return rows.filter(function(t){ return t.status===f; });
 }
 /* Search and filters on top of the stage buttons. */
-var salesF={q:"", client:"", ctype:"", region:"", seller:"", month:""};
+var salesF={q:"", client:"", ctype:"", region:"", seller:"", month:"", who:""};
 function salesFilterOn(){ return Object.keys(salesF).some(function(k){ return !!salesF[k]; }); }
 function salesFiltered(rows){
-  var f=salesF;
+  var f=salesF, me=myName();
   return rows.filter(function(t){
+    /* Mine: sold by me, or written from my account. From sales: written by a staff account. */
+    if(f.who==="mine" && !((me && (t.soldBy||"").trim().toLowerCase()===me) || (state.user && t.createdBy===state.user.id))) return false;
+    if(f.who==="fromsales" && !t.fromSales) return false;
     if(f.client && t.clientId!==f.client) return false;
     if(f.ctype && t.clientType!==f.ctype) return false;
     if(f.region && t.region!==f.region) return false;
@@ -1134,8 +1131,14 @@ function fillSalesFilters(){
   opt("client", "All clients", sortBy(Object.keys(clients).map(function(id){ return {v:id, l:clients[id]}; }), function(o){ return o.l.toLowerCase(); }));
   opt("seller", "Anyone selling", Object.keys(sellers).sort().map(function(n){ return {v:n, l:n}; }));
   opt("month", "Any month", Object.keys(months).sort().reverse().map(function(m){ return {v:m, l:monthLabel(m)}; }));
+  document.querySelectorAll("[data-who]").forEach(function(b){
+    var on=salesF.who===b.dataset.who; b.setAttribute("aria-pressed", String(on)); b.classList.toggle("primary", on);
+  });
   $("sf-clear").hidden=!salesFilterOn();
 }
+document.querySelectorAll("[data-who]").forEach(function(b){
+  b.addEventListener("click", function(){ salesF.who = salesF.who===b.dataset.who ? "" : b.dataset.who; renderSales(); });
+});
 document.querySelectorAll("[data-sf]").forEach(function(inp){
   inp.addEventListener("input", function(){ salesF[inp.dataset.sf]=inp.value; renderSales(); });
 });
@@ -1150,8 +1153,8 @@ function renderSales(){
   var stageRows=salesRows(), rows=salesFiltered(stageRows);
   $("sales-count").textContent = rows.length + (rows.length===1?" deal":" deals") +
     (salesFilterOn() && rows.length!==stageRows.length ? " of "+stageRows.length : "") +
-    (state.filters.sales==="mine" ? " sold by you or written from your account" : "") +
-    (state.filters.sales==="fromsales" ? " written by the sales team (staff accounts)" : "");
+    (salesF.who==="mine" ? " sold by you or written from your account" : "") +
+    (salesF.who==="fromsales" ? " written by the sales team (staff accounts)" : "");
   $("sales-body").innerHTML = rows.length ? rows.map(function(t){
     var bal=txBalance(t), age=txAge(t), overdue = bal>0.004 && isBilled(t) && age!=null && age>num(state.settings.overdueDays);
     var m = txHasCost(t) ? pct(txMargin(t)/(txSubtotalBase(t)||1),0) : '<span class="faint">—</span>';
