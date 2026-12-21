@@ -189,7 +189,8 @@ function lineReady(line){
 function coverTypeByCode(code){ return code ? (state.coverTypes||[]).filter(function(t){ return t.code===code; })[0] || null : null; }
 function coverTypeOf(line){ var c=coverById(line.coverId); return coverTypeByCode(line.coverType || (c && c.line)); }
 /* A base sold with a cover type, whose colours are still to be chosen. */
-function needsColour(li){ return li.kind==="combo" && !li.coverId; }
+/* A base line still without its colour (an optional line at 0 needs none). */
+function needsColour(li){ return li.kind==="combo" && !li.coverId && num(li.qty)>0; }
 /* For the team only: "Q · Black Glossy" or "Q · colours to choose". */
 function comboDetail(li){
   if(li.kind!=="combo") return "";

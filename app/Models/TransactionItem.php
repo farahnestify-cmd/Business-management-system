@@ -28,7 +28,8 @@ class TransactionItem extends Model
     /** A base sold with a cover type waits for its colour before it can go out. */
     public function needsColour(): bool
     {
-        return $this->kind === 'combo' && ! $this->cover_id;
+        // An optional line at 0 needs no colour.
+        return $this->kind === 'combo' && ! $this->cover_id && (int) $this->qty > 0;
     }
 
     public function toApi(): array
