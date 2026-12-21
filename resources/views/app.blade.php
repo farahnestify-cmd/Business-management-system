@@ -747,6 +747,11 @@
         </div></div>
       </div>
 
+      <div class="grid g2">
+        <div class="field"><label for="of-site">Site or project</label><input id="of-site" type="text" placeholder="Villa 12, Rawabi"></div>
+        <div class="field"><label for="of-table-title">Heading over the items table (printed)</label><input id="of-table-title" type="text" placeholder="Curved tempered glass &amp; aluminium frame — Matte / Glossy finish"></div>
+      </div>
+
       <div class="panel">
         <div class="panel-head"><h3>Items</h3>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
@@ -757,6 +762,14 @@
           </div></div>
         <div class="panel-pad" id="of-lines"></div>
         <div class="panel-pad" style="padding-top:0"><div class="totals" id="of-totals"></div></div>
+      </div>
+
+      <div class="grid g2">
+        <div class="field"><label for="of-disc-pick">Discount on the total</label>
+          <div style="display:flex; gap:6px"><select id="of-disc-pick" style="flex:1"></select>
+            <input id="of-disc" type="number" step="0.1" min="0" max="95" class="mono" style="width:84px" value="0" title="Discount (%)" aria-label="Discount (%)"></div>
+          <div class="tiny faint" id="of-disc-note"></div></div>
+        <div class="field"><label for="of-seller">Sold by</label><input id="of-seller" type="text" list="seller-list" placeholder="Who is handling this" autocomplete="off"><datalist id="seller-list"></datalist></div>
       </div>
 
       <div class="panel">
@@ -778,15 +791,6 @@
         <div class="field"><label for="of-due">Balance due by</label><input id="of-due" type="date" class="mono"></div>
         <div class="field"><label for="of-warranty">Warranty (months)</label><input id="of-warranty" type="number" min="0" step="1" class="mono"></div>
       </div>
-      <div class="grid g3">
-        <div class="field"><label for="of-disc-pick">Discount on the total</label>
-          <div style="display:flex; gap:6px"><select id="of-disc-pick" style="flex:1"></select>
-            <input id="of-disc" type="number" step="0.1" min="0" max="95" class="mono" style="width:84px" value="0" title="Discount (%)" aria-label="Discount (%)"></div>
-          <div class="tiny faint" id="of-disc-note"></div></div>
-        <div class="field"><label for="of-site">Site or project</label><input id="of-site" type="text" placeholder="Villa 12, Rawabi"></div>
-        <div class="field"><label for="of-seller">Sold by</label><input id="of-seller" type="text" list="seller-list" placeholder="Who is handling this" autocomplete="off"><datalist id="seller-list"></datalist></div>
-      </div>
-      <div class="field"><label for="of-table-title">Heading over the items table (printed)</label><input id="of-table-title" type="text" placeholder="Curved tempered glass &amp; aluminium frame — Matte / Glossy finish"></div>
       <div class="field"><label for="of-notes">Notes on the offer</label><input id="of-notes" type="text" placeholder="Scope, floors covered, delivery expectations…"></div>
     </div>
   </div>
