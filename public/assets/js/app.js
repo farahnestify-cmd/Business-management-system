@@ -279,19 +279,28 @@ function txDocDate(tx){ return tx.quotationDate || (tx.createdAt||"").slice(0,10
 /* ============================================================
    6. STOCK
    ============================================================ */
+/* Covers a line still needs from the shelf: its quantity less those already printed for it
+   (and less those that left with the bases, on deliveries from before covers went through printing). */
+function coverNeedLeft(li){
+  if(li.kind!=="combo" || !li.coverId) return 0;
+  var old=sum((state.deliveries||[]).filter(function(d){ return d.lineId===li.id && d.type==="out" && (d.coverQty==null || num(d.coverQty)>0); }),
+    function(d){ return d.coverQty==null ? num(d.qty) : num(d.coverQty); });
+  return Math.max(0, num(li.qty)-num(li.coverPrepared)-old);
+}
 function reservedFor(kind, id){
   var total=0;
   state.transactions.forEach(function(t){
-    if(t.status!=="Agreement" && t.status!=="Invoiced") return;
+    var agreed=t.status==="Agreement" || t.status==="Invoiced";
     (t.lineItems||[]).forEach(function(li){
       var left=lineLeft(li);
-      if(kind==="product" && li.kind!=="combo" && li.productId===id) total+=left;
-      if(kind==="base" && li.kind==="combo" && li.baseId===id) total+=left;
-      if(kind==="base" && li.kind==="combo" && li.base2Id===id) total+=left;
+      if(agreed && kind==="product" && li.kind!=="combo" && li.productId===id) total+=left;
+      if(agreed && kind==="base" && li.kind==="combo" && li.baseId===id) total+=left;
+      if(agreed && kind==="base" && li.kind==="combo" && li.base2Id===id) total+=left;
+      /* A colour, once chosen, is held for the deal until it is printed (they leave the shelf then),
+         also after the bases went out. */
+      if(kind==="cover" && li.kind==="combo" && li.coverId===id && isLive(t) && t.status!=="Quotation") total+=coverNeedLeft(li);
     });
   });
-  /* Covers are held once they are sent to print, and leave the shelf when printed. */
-  if(kind==="cover") (state.printJobs||[]).forEach(function(j){ if(j.status==="to_print" && j.coverId===id) total+=num(j.qty); });
   return total;
 }
 function incomingFor(kind, id){
@@ -3373,6 +3382,12 @@ function lineUses(li, kind, id){
 function reservationsFor(kind, id){
   var rows=[];
   state.transactions.forEach(function(t){
+    if(kind==="cover"){
+      if(!isLive(t) || t.status==="Quotation") return;
+      var qc=sum((t.lineItems||[]).filter(function(li){ return li.kind==="combo" && li.coverId===id; }), coverNeedLeft);
+      if(qc>0) rows.push({t:t, qty:qc});
+      return;
+    }
     if(t.status!=="Agreement" && t.status!=="Invoiced") return;
     var q=sum((t.lineItems||[]).filter(function(li){ return lineUses(li,kind,id); }), lineLeft);
     if(q>0) rows.push({t:t, qty:q});
