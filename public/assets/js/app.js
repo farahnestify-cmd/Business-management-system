@@ -1635,7 +1635,13 @@ function coloursForm(t){
       });
     });
   }
+  /* One colour for every line: each line takes the cover of that colour in its own type (Q, S…). */
+  var allNames={};
+  lines.forEach(function(li){ coversFor(li).forEach(function(c){ allNames[(c.name||"").trim().toLowerCase()]=(c.name||"").trim(); }); });
+  var nameList=Object.keys(allNames).sort().map(function(k){ return allNames[k]; });
   openForm("Cover colours — "+t.refNo, [
+    {html: nameList.length>1 ? '<div class="field" style="margin-bottom:4px"><label for="cl-all">One colour for all</label>'+
+      '<select id="cl-all"><option value="">Choose a colour for every line…</option>'+nameList.map(function(n){ return '<option>'+esc(n)+'</option>'; }).join("")+'</select></div>' : '<span></span>'},
     {html:'<div id="cl-box"></div>'},
     {note:"Each colour becomes its own line at the same price; the client's papers still print one row per base. The covers are reserved now and taken from stock at delivery."}
   ], function(){
@@ -1650,6 +1656,16 @@ function coloursForm(t){
     }
     send("POST", "transactions/"+t.id+"/colours", {lines:out}, function(){ closeForm(); openTx(t.id); }, "Cover colours saved");
     return false;
+  });
+  if($("cl-all")) $("cl-all").addEventListener("change", function(){
+    var want=this.value.trim().toLowerCase(); if(!want) return;
+    var set=0, missing=[];
+    lines.forEach(function(li){
+      var cv=coversFor(li).filter(function(c){ return (c.name||"").trim().toLowerCase()===want; })[0];
+      if(cv){ picks[li.id]=[{coverId:cv.id, qty:num(li.qty)}]; set++; } else missing.push(li.name);
+    });
+    draw();
+    toast(missing.length ? this.value+" on "+set+" line"+(set===1?"":"s")+" — not made for: "+missing.join(", ") : this.value+" on every line", !!missing.length);
   });
   draw();
 }
