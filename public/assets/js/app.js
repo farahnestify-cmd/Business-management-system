@@ -1323,16 +1323,9 @@ function openTxIn(id){
       '<div class="field"><label for="tx-cq-bank">Bank</label><input id="tx-cq-bank" type="text" list="cq-banks"></div>'+
       '<div class="field"><label for="tx-cq-due">Can be cashed on</label><input id="tx-cq-due" type="date" class="mono"></div>'+
     '</div>'+bankList() : '')+
-    '<div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px">'+
-      '<button class="btn sm" type="button" id="tx-wa" title="Send the client a ready message on WhatsApp">WhatsApp</button>'+
-      (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
-      (t.status==="Quotation" ? '<button class="btn quiet sm" type="button" id="tx-edit">Edit</button>' : '')+
-      (t.status!=="Quotation" && t.status!=="Cancelled" ? '<button class="btn sm" type="button" id="tx-schedule">Payment schedule</button>' : '')+
-      (t.status==="Agreement" && !deliveredSome(t) ? '<button class="btn quiet sm" type="button" id="tx-reopen" title="The client wants changes: make it a quotation again">Back to quotation</button>' : '')+
-      next.filter(function(a){ return !(a==="Cancelled" && deliveredSome(t)); }).map(function(a){
-        var label = a==="Cancelled" ? "Cancel deal" : (a!=="Delivered" ? "Move to "+a : (plan.later.length ? "Deliver what is in stock" : "Deliver"));
-        var blocked = a==="Delivered" && !plan.now.length;
-        return '<button class="btn sm '+(a==="Cancelled"?"danger":"primary")+'" data-adv="'+a+'" type="button"'+(blocked?' data-blocked="1"':'')+'>'+label+'</button>'; }).join("")+
+    /* Two tidy rows: the deal's papers, then what can be done with the deal. */
+    '<div class="tx-acts">'+
+    '<div class="tx-acts-row"><span class="tx-acts-k">Documents</span>'+
       /* A sales order never had a quotation or an agreement: its papers start at the invoice. */
       (t.kind==="order" ? '' : '<button class="btn sm" type="button" data-doc="Quotation">Quotation'+(t.originalLines ? ' (original)' : '')+'</button>'+
       (t.originalLines ? '<button class="btn sm" type="button" data-doc="Updated Quotation">Updated quotation</button>' : '')+
@@ -1341,7 +1334,20 @@ function openTxIn(id){
       (deliveredSome(t) || deliveryLog(t).length ? '<button class="btn sm" type="button" data-doc="Delivery Note">Delivery note</button>' : '')+
       (txPaid(t)>0 ? '<button class="btn sm" type="button" data-doc="Receipt">Receipt</button>' : '')+
       (isAgreed(t) && txWarranty(t).start && txWarranty(t).months ? '<button class="btn sm" type="button" data-doc="Warranty Certificate">Warranty certificate</button>' : '')+
+      '<button class="btn sm" type="button" id="tx-wa" title="Send the client a ready message on WhatsApp">WhatsApp</button>'+
     '</div>'+
+    '<div class="tx-acts-row"><span class="tx-acts-k">Deal</span>'+
+      (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-edit">Edit</button>' : '')+
+      (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
+      (t.status!=="Quotation" && t.status!=="Cancelled" ? '<button class="btn sm" type="button" id="tx-schedule">Payment schedule</button>' : '')+
+      (t.status==="Agreement" && !deliveredSome(t) ? '<button class="btn sm" type="button" id="tx-reopen" title="The client wants changes: make it a quotation again">Back to quotation</button>' : '')+
+    '</div>'+
+    '<div class="tx-acts-row"><span class="tx-acts-k">Next step</span>'+
+      next.filter(function(a){ return !(a==="Cancelled" && deliveredSome(t)); }).sort(function(a,b){ return (a==="Cancelled"?1:0)-(b==="Cancelled"?1:0); }).map(function(a){
+        var label = a==="Cancelled" ? "Cancel deal" : (a!=="Delivered" ? "Move to "+a : (plan.later.length ? "Deliver what is in stock" : "Deliver"));
+        var blocked = a==="Delivered" && !plan.now.length;
+        return (a==="Cancelled" ? '<span class="tx-acts-grow"></span>' : '')+'<button class="btn sm '+(a==="Cancelled"?"danger":"primary")+'" data-adv="'+a+'" type="button"'+(blocked?' data-blocked="1"':'')+'>'+label+'</button>'; }).join("")+
+    '</div></div>'+
     deliveryLogHtml(t, false)+
     dealPrintHtml(t)+
     ((t.status==="Agreement" || t.status==="Invoiced") && (t.lineItems||[]).some(needsColour) ?
@@ -1375,6 +1381,7 @@ function openTxIn(id){
     dropEls("drawer-body", 'button:not([data-doc]):not([id^="tx-proj-"]):not(#tx-wa)');
   }
   if(!can("projects",2)) dropEls("drawer-body", "#tx-proj-link, #tx-proj-new");
+  document.querySelectorAll("#drawer-body .tx-acts-row").forEach(function(r){ if(!r.querySelector("button")) r.remove(); });
   $("drawer-body").querySelectorAll("[data-adv]").forEach(function(b){
     b.addEventListener("click", function(){
       if(b.dataset.blocked){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }

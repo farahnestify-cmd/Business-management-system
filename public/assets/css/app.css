@@ -202,6 +202,11 @@ tbody td{padding:11px 18px; border-bottom:1px solid var(--line); vertical-align:
 tbody tr:last-child td{border-bottom:none}
 tbody tr.clickable{cursor:pointer}
 tbody tr.clickable:hover{background:var(--surface-2)}
+/* The deal's buttons: papers on one row, actions on the next. */
+.tx-acts{display:flex; flex-direction:column; gap:10px; padding-top:4px}
+.tx-acts-row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.tx-acts-k{font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-3); width:78px; flex:none}
+.tx-acts-grow{flex:1}
 /* The last record you added or changed in this list. */
 tbody tr.recent, tbody tr.recent:hover{background:var(--surface-2)}
 tbody tr.recent > td{box-shadow:inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
