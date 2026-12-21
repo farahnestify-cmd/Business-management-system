@@ -200,7 +200,7 @@ class DataController extends Controller
                     DB::table($table)->delete();
                 }
                 foreach (self::TABLES as $table) {
-                    $columns = array_flip(Schema::getColumnListing($table));
+                    $columns = array_flip(\App\Support\TableColumns::of($table));
                     // Rows go in in small batches, and pictures in pieces, so no single statement
                     // is larger than MySQL accepts (1 MB by default in XAMPP).
                     $batch = [];

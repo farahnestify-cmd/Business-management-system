@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Support\History;
+use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -27,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
         Event::listen('eloquent.created: *', fn ($event, $models) => History::note($models[0], 'created'));
         Event::listen('eloquent.updating: *', fn ($event, $models) => History::note($models[0], 'updating'));
         Event::listen('eloquent.deleting: *', fn ($event, $models) => History::note($models[0], 'deleting'));
+
+        // The tables changed: undo/redo reads their links afresh.
+        Event::listen(MigrationsEnded::class, fn () => History::forgetForeignKeys());
 
         // MariaDB 10.4 (XAMPP) crashes on some updates of rows from before an "instant"
         // ADD COLUMN, so new columns are added by copying the table instead.

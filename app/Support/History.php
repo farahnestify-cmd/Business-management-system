@@ -89,9 +89,23 @@ class History
         }
     }
 
+    /** Where the map of foreign keys is kept between requests (rebuilt after migrations). */
+    private const FK_FILE = 'history/foreign-keys.json';
+
+    /** Forget the stored map of foreign keys (after migrations change the tables). */
+    public static function forgetForeignKeys(): void
+    {
+        self::$foreignKeys = null;
+        Storage::disk('local')->delete(self::FK_FILE);
+    }
+
     /** @return array<int, array{0: string, 1: string}> [child table, column] pairs pointing at $table */
     private static function foreignKeysTo(string $table): array
     {
+        if (self::$foreignKeys === null && ! app()->runningUnitTests() && Storage::disk('local')->exists(self::FK_FILE)) {
+            $kept = json_decode((string) Storage::disk('local')->get(self::FK_FILE), true);
+            self::$foreignKeys = is_array($kept) ? $kept : null;
+        }
         if (self::$foreignKeys === null) {
             self::$foreignKeys = [];
             foreach (Schema::getTableListing() as $t) {
@@ -102,10 +116,13 @@ class History
                 foreach (Schema::getForeignKeys($t) as $fk) {
                     $parent = $fk['foreign_table'];
                     $parent = str_contains($parent, '.') ? substr($parent, strrpos($parent, '.') + 1) : $parent;
-                    if (count($fk['columns']) === 1 && Schema::hasColumn($t, 'id')) {
+                    if (count($fk['columns']) === 1 && in_array('id', TableColumns::of($t), true)) {
                         self::$foreignKeys[$parent][] = [$t, $fk['columns'][0]];
                     }
                 }
+            }
+            if (! app()->runningUnitTests()) {
+                Storage::disk('local')->put(self::FK_FILE, json_encode(self::$foreignKeys));
             }
         }
 
