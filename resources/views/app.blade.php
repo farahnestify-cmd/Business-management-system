@@ -757,9 +757,9 @@
             <select id="of-set" style="max-width:220px; height:32px; padding:4px 8px; font-size:13px"></select>
             <button class="btn quiet sm" type="button" id="of-set-save">Save as a set</button>
             <button class="btn quiet sm" type="button" id="of-clear-empty">Remove empty rows</button>
-            <button class="btn sm" type="button" id="of-add">Add line</button>
           </div></div>
         <div class="panel-pad" id="of-lines"></div>
+        <div class="panel-pad" style="padding-top:0"><button class="btn sm" type="button" id="of-add">+ Add line</button></div>
         <div class="panel-pad" style="padding-top:0"><div class="totals" id="of-totals"></div></div>
       </div>
 
