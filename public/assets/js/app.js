@@ -133,14 +133,14 @@ function baseById(id){ return byId(state.bases,id); }
 function coverById(id){ return byId(state.covers,id); }
 function supplierById(id){ return byId(state.suppliers,id); }
 
-/* Price book: dealer vs end user, per region, plus programming */
+/* Price book: dealer vs end user, per region. (Programming is stated on the offer, it adds nothing.) */
 function standardUnitPrice(item, clientType, region, service){
   if(!item) return 0;
   var dealer = clientType==="Dealer";  /* a tier priced from the dealer column passes "Dealer" */
   var base = region==="West Bank"
     ? (dealer ? item.dealerPriceWB : item.endUserPriceWB)
     : (dealer ? item.dealerPrice48 : item.endUserPrice48);
-  return num(base) + (service==="With Programming" ? num(item.programmingFee) : 0);
+  return num(base);
 }
 function itemCost(item){ return item ? num(item.cost!=null ? item.cost : item.baseCost) : 0; }
 
@@ -1814,6 +1814,16 @@ function editSet(st){
 }
 function closeComposer(){ $("composer").hidden=true; }
 $("of-cancel").addEventListener("click", requestCloseComposer);
+/* One click sets the cover type (Q, S…) on every base line of the offer. */
+$("of-ctype-all").addEventListener("change", function(){
+  var code=this.value; if(!code) return;
+  state.offer.lines.forEach(function(L){
+    if(L.kind!=="combo") return;
+    if(L.coverType!==code){ L.coverType=code; L.coverId=""; L.touched=false; }
+  });
+  renderComposer();
+  toast("Cover type "+code+" on every base");
+});
 $("of-add").addEventListener("click", function(){
   state.offer.lines.push(blankLine());
   renderComposer();
@@ -1947,6 +1957,13 @@ function renderComposerIn(){
     : (state.offer.editId ? (/-V\d+$/.test(state.offer.ref) ? state.offer.ref : state.offer.ref.slice(0,4) + regionCode(ctx.region) + typeCode(ctx.type) + state.offer.ref.slice(6))
     : buildRef(ym, regionCode(ctx.region), typeCode(ctx.type), nextSeq(ym)));
   renderSetPicker();
+  var cta=$("of-ctype-all");
+  if(cta){
+    var hasCombo=state.offer.lines.some(function(l){ return l.kind==="combo"; });
+    cta.hidden=!hasCombo || !(state.coverTypes||[]).length;
+    cta.innerHTML='<option value="">Cover type for all…</option>'+(state.coverTypes||[]).map(function(ct){
+      return '<option value="'+esc(ct.code)+'">All covers: '+esc(ct.code)+(ct.name && ct.name!==ct.code ? ' — '+esc(ct.name) : '')+'</option>'; }).join("");
+  }
 
   var groups={};
   state.bases.forEach(function(b){ var k=b.line||"Other"; (groups[k]=groups[k]||[]).push(b); });
@@ -2002,15 +2019,21 @@ function renderComposerIn(){
                 return '<option value="'+cv.id+'"'+(cv.id===String(ln.coverId)?" selected":"")+'>'+esc(cv.name)+' · '+num(cv.stockOnHand)+' in stock</option>'; }).join("")+'</select>'
             : '<div class="tiny faint" style="margin-top:4px">'+(coverById(ln.coverId) ? 'colour: '+esc(coverById(ln.coverId).name) : 'not shown to the client · colours after approval')+'</div>') : '')+
       '</div>'+
-      '<div><div class="lbl">'+(ln.kind==="service" ? "Units" : "Qty")+'</div><input data-f="qty" type="text" inputmode="decimal" autocomplete="off" value="'+num(ln.qty)+'">'+
+      (ln.kind==="service" && !ln.serviceId
+        /* "Something else" is one charge: no quantity. */
+        ? '<div><div class="lbl">&nbsp;</div></div>'
+        : '<div><div class="lbl">'+(ln.kind==="service" ? "Units" : "Qty")+'</div><input data-f="qty" type="text" inputmode="decimal" autocomplete="off" value="'+num(ln.qty)+'">'+
         (num(ln.qty)===0 && lineReady(ln) ? '<div class="tiny faint" style="margin-top:4px">optional</div>' : '')+
-        (avail!=null && num(ln.qty)>avail ? '<div class="tiny" style="color:var(--warn); margin-top:4px">'+(avail>0 ? 'only '+avail+' available' : 'none available')+'</div>' : '')+'</div>'+
+        (avail!=null && num(ln.qty)>avail ? '<div class="tiny" style="color:var(--warn); margin-top:4px">'+(avail>0 ? 'only '+avail+' available' : 'none available')+'</div>' : '')+'</div>')+
       '<div><div class="lbl">Book price</div><div class="fixed">'+money(suggested)+'</div></div>'+
       '<div><div class="lbl">You charge</div><input data-f="price" type="text" inputmode="decimal" autocomplete="off" value="'+num(ln.unitPrice).toFixed(2)+'"></div>'+
       '<div><div class="lbl">Line</div><div class="fixed">'+money(lineTotal)+
         '<div class="tiny '+(flagged?"":"faint")+'" style="'+(flagged?"color:var(--warn)":"")+'">'+
           marginTxt+(flagged ? (marginTxt?" · ":"")+(off>0?"+":"")+money0(off)+" off book" : "")+'</div></div></div>'+
-      '<div><div class="lbl">&nbsp;</div><button class="btn quiet sm" data-f="remove" type="button" aria-label="Remove line">×</button></div>'+
+      '<div class="li-acts"><div class="lbl">&nbsp;</div>'+
+        '<button class="btn quiet sm" data-f="remove" type="button" aria-label="Remove line" title="Remove">×</button>'+
+        (i>0 ? '<button class="btn quiet sm" data-f="up" type="button" aria-label="Move up" title="Move up">↑</button>' : '')+
+        (i<state.offer.lines.length-1 ? '<button class="btn quiet sm" data-f="down" type="button" aria-label="Move down" title="Move down">↓</button>' : '')+'</div>'+
     '</div>';
   }).join("") || '<p class="tiny muted">No items yet — add the first line.</p>';
 
@@ -2019,6 +2042,11 @@ function renderComposerIn(){
     row.querySelectorAll("[data-f]").forEach(function(inp){
       var f=inp.dataset.f;
       if(f==="remove"){ inp.addEventListener("click", function(){ state.offer.lines.splice(i,1); renderComposer(); }); return; }
+      if(f==="up" || f==="down"){ inp.addEventListener("click", function(){
+        var j = f==="up" ? i-1 : i+1, L=state.offer.lines;
+        if(j<0 || j>=L.length) return;
+        var x=L[i]; L[i]=L[j]; L[j]=x; renderComposer();
+      }); return; }
       if(f==="pair"){ inp.addEventListener("click", function(){ state.offer.lines[i].pairing=true; renderComposer(); }); return; }
       if(f==="unpair"){ inp.addEventListener("click", function(){ var L=state.offer.lines[i]; L.pairing=false; L.base2Id=""; L.touched=false; renderComposer(); }); return; }
       /* Typing the name of a service must not redraw the row under the cursor. */
@@ -2039,6 +2067,7 @@ function renderComposerIn(){
             /* A service is charged at its rate, not discounted like the price book. */
             L.kind="service"; L.productId=""; L.baseId=""; L.coverId="";
             var sv = v==="s:custom" ? null : serviceById(v.slice(2));
+            if(!sv) L.qty=1;   // "something else" is one charge
             L.serviceId = sv ? sv.id : ""; L.name = sv ? sv.name : ""; L.unit = sv ? sv.unit : "";
             L.unitPrice = sv ? Math.round(num(sv.rate)*(num(state.offer.fxRate)||1)*100)/100 : 0; L.touched=true;
           }
@@ -2998,7 +3027,6 @@ function editStock(kind, item){
     groups.push({fields:[
       {id:"f-d48", label:"Dealer", type:"number", step:"0.01", value:num(d.dealerPrice48)},
       {id:"f-e48", label:"End user", type:"number", step:"0.01", value:num(d.endUserPrice48)}]});
-    groups.push({fields:[{id:"f-prog", label:"Programming fee added when included", type:"number", step:"0.01", value:num(d.programmingFee)}]});
   }
   groups.push({heading:"Stock"});
   groups.push({fields:[
@@ -3073,7 +3101,6 @@ function editStock(kind, item){
       if(kind==="base") data.line=val("f-line"); else data.category=val("f-category");
       data.dealerPriceWB=valNum("f-dwb"); data.endUserPriceWB=valNum("f-ewb");
       data.dealerPrice48=valNum("f-d48"); data.endUserPrice48=valNum("f-e48");
-      data.programmingFee=valNum("f-prog");
     }
     if(picture!==undefined) data.imageData = picture || null;
     var col = kind==="product" ? "products" : (kind==="base" ? "bases" : "covers");

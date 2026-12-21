@@ -756,6 +756,7 @@
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
             <select id="of-set" style="max-width:220px; height:32px; padding:4px 8px; font-size:13px"></select>
             <button class="btn quiet sm" type="button" id="of-set-save">Save as a set</button>
+            <select id="of-ctype-all" style="max-width:200px; height:32px; padding:4px 8px; font-size:13px" hidden aria-label="Cover type for every base"></select>
             <button class="btn quiet sm" type="button" id="of-clear-empty">Remove empty rows</button>
           </div></div>
         <div class="panel-pad" id="of-lines"></div>
