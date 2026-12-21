@@ -694,6 +694,55 @@ class SalesController extends Controller
      * split into one line per colour (same price), so stock is reserved and delivered
      * per colour. A line's colours must add up to its quantity.
      */
+    /**
+     * A colour already chosen changes to another (same type and size), as long as
+     * nothing of that line has gone out and its covers were not sent to print.
+     */
+    public function recolour(Request $request, Transaction $transaction)
+    {
+        $data = $request->validate([
+            'lines' => 'required|array|min:1|max:100',
+            'lines.*.lineId' => 'required|integer',
+            'lines.*.coverId' => 'required|integer|exists:covers,id',
+        ]);
+
+        return DB::transaction(function () use ($transaction, $data) {
+            $tx = Transaction::lockForUpdate()->findOrFail($transaction->id);
+            if (! in_array($tx->status, ['Agreement', 'Invoiced'], true)) {
+                return response()->json(['message' => 'Colours change while the deal is agreed and not yet delivered.'], 409);
+            }
+            $changed = 0;
+            foreach ($data['lines'] as $i => $row) {
+                $li = $tx->items()->lockForUpdate()->find($row['lineId']);
+                if (! $li || $li->kind !== 'combo' || ! $li->cover_id) {
+                    throw ValidationException::withMessages(["lines.$i" => 'That line has no colour to change.']);
+                }
+                if ((int) $row['coverId'] === (int) $li->cover_id) {
+                    continue;
+                }
+                if ($li->delivered_qty > 0) {
+                    throw ValidationException::withMessages(["lines.$i" => $li->name.' has already gone out in its colour.']);
+                }
+                if ((int) $li->cover_prepared > 0 || PrintJob::where('transaction_item_id', $li->id)->where('status', '!=', 'list')->exists()) {
+                    throw ValidationException::withMessages(["lines.$i" => 'The covers for '.$li->name.' were already sent to print.']);
+                }
+                $cover = Cover::find($row['coverId']);
+                if ($li->cover_type && $cover->line && $cover->line !== $li->cover_type) {
+                    throw ValidationException::withMessages(["lines.$i" => $cover->name.' is not a '.$li->cover_type.' cover.']);
+                }
+                if (! $cover->fits(Base::find($li->base_id))) {
+                    throw ValidationException::withMessages(["lines.$i" => $cover->name.' ('.$cover->size.') does not fit '.$li->name.'.']);
+                }
+                $li->cover_id = $cover->id;
+                $li->save();
+                PrintJob::where('transaction_item_id', $li->id)->where('status', 'list')->get()->each->update(['cover_id' => $cover->id]);
+                $changed++;
+            }
+
+            return response()->json(['ok' => true, 'changed' => $changed]);
+        });
+    }
+
     public function chooseColours(Request $request, Transaction $transaction)
     {
         $data = $request->validate([

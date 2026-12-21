@@ -1354,6 +1354,10 @@ function openTxIn(id){
       '<div class="panel" style="padding:12px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between">'+
         '<div class="tiny">The client agreed: choose the cover colours and how many of each, so the covers are reserved and can be delivered.</div>'+
         '<button class="btn sm primary" type="button" id="tx-colours" style="white-space:nowrap">Choose cover colours</button></div>' : '')+
+    ((t.status==="Agreement" || t.status==="Invoiced") && recolourable(t).length ?
+      '<div class="panel" style="padding:12px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between">'+
+        '<div class="tiny">The client changed their mind about a colour? Change it until the line goes out or its covers are sent to print.</div>'+
+        '<button class="btn sm" type="button" id="tx-recolour" style="white-space:nowrap">Change colours</button></div>' : '')+
     (isBilled(t) ? '<div style="display:flex; gap:8px; flex-wrap:wrap">'+
       (deliveredSome(t) ? '<button class="btn sm" type="button" id="tx-return">Return items</button>' : '')+
       '<button class="btn sm" type="button" id="tx-extra">Deliver extra items</button></div>' : '')+
@@ -1417,6 +1421,7 @@ function openTxIn(id){
   if($("tx-edit")) $("tx-edit").addEventListener("click", function(){ closeDrawer(); openComposer(t, "edit"); });
   if($("tx-return")) $("tx-return").addEventListener("click", function(){ returnItemForm(t); });
   if($("tx-colours")) $("tx-colours").addEventListener("click", function(){ coloursForm(t); });
+  if($("tx-recolour")) $("tx-recolour").addEventListener("click", function(){ recolourForm(t); });
   if($("tx-extra")) $("tx-extra").addEventListener("click", function(){ extraItemForm(t); });
   if($("tx-revise")) $("tx-revise").addEventListener("click", function(){ closeDrawer(); openComposer(t, "revise"); });
   $("drawer-body").querySelectorAll("[data-ver]").forEach(function(a){
@@ -1673,6 +1678,47 @@ function scheduleForm(t){
     rows=[{label:"Deposit on order", amount:dep, dueDate:todayISO()}, {label:"On delivery of equipment", amount:mid, dueDate:""},
       {label:"On commissioning and handover", amount:Math.round((total-dep-mid)*100)/100, dueDate:""}];
     draw();
+  });
+  draw();
+}
+
+/* Lines whose colour can still change: chosen, nothing gone out, covers not sent to print. */
+function recolourable(t){
+  return (t.lineItems||[]).filter(function(li){
+    return li.kind==="combo" && li.coverId && !num(li.deliveredQty) && num(li.qty)>0 &&
+      !(state.printJobs||[]).some(function(j){ return j.lineId===li.id && j.status!=="list" && j.status!=="wasted"; });
+  });
+}
+function recolourForm(t){
+  var lines=recolourable(t);
+  if(!lines.length){ toast("No colour can change any more on this deal", true); return; }
+  var pick={}; lines.forEach(function(li){ pick[li.id]=li.coverId; });
+  var fits=function(li){ var b=baseById(li.baseId); return state.covers.filter(function(c){ return (!li.coverType || !c.line || c.line===li.coverType) && coverFits(c, b) && !c.design; }); };
+  var names={}; lines.forEach(function(li){ fits(li).forEach(function(c){ names[(c.name||"").trim().toLowerCase()]=(c.name||"").trim(); }); });
+  function draw(){
+    $("rc-box").innerHTML=lines.map(function(li){
+      return '<div class="field" style="margin-bottom:8px"><label for="rc-'+li.id+'">'+esc(li.name)+' · '+num(li.qty)+'</label>'+
+        '<select id="rc-'+li.id+'" data-l="'+li.id+'">'+fits(li).map(function(c){
+          return '<option value="'+c.id+'"'+(c.id===pick[li.id]?" selected":"")+'>'+esc(coverLabel(c))+' · '+availableOf("cover",c)+' available</option>'; }).join("")+'</select></div>';
+    }).join("");
+    $("rc-box").querySelectorAll("select[data-l]").forEach(function(s){ s.addEventListener("change", function(){ pick[s.dataset.l]=s.value; }); });
+  }
+  openForm("Change colours — "+t.refNo, [
+    {html:'<div class="field" style="margin-bottom:10px"><label for="rc-all">One colour for all</label><select id="rc-all"><option value="">Choose a colour for every line…</option>'+
+      Object.keys(names).sort().map(function(k){ return '<option>'+esc(names[k])+'</option>'; }).join("")+'</select></div><div id="rc-box"></div>'},
+    {note:"Each line keeps its quantity and price; only the cover colour changes. Lines already delivered or sent to print are not listed."}
+  ], function(){
+    var out=lines.filter(function(li){ return pick[li.id]!==li.coverId; }).map(function(li){ return {lineId:Number(li.id), coverId:Number(pick[li.id])}; });
+    if(!out.length){ closeForm(); return false; }
+    send("POST", "transactions/"+t.id+"/recolour", {lines:out}, function(){ closeForm(); openTx(t.id); }, "Colours changed");
+    return false;
+  });
+  $("rc-all").addEventListener("change", function(){
+    var want=this.value.trim().toLowerCase(); if(!want) return;
+    var missing=[];
+    lines.forEach(function(li){ var c=fits(li).filter(function(x){ return (x.name||"").trim().toLowerCase()===want; })[0]; if(c) pick[li.id]=c.id; else missing.push(li.name); });
+    draw();
+    if(missing.length) toast("Not made for: "+missing.join(", "), true);
   });
   draw();
 }

@@ -21,7 +21,7 @@ class RecordHistory
         'POST transactions' => 'New offer or sales order', 'PUT transactions' => 'Edit offer', 'POST payments' => 'Payment',
         'POST advance' => 'Stage change', 'POST deliver' => 'Delivery', 'POST returns' => 'Return',
         'POST extra' => 'Extra items', 'POST colours' => 'Cover colours', 'POST pay' => 'Payment stage paid',
-        'POST refunds' => 'Refund', 'PUT schedule' => 'Payment schedule', 'POST reopen' => 'Back to quotation', 'POST revise' => 'New version of an offer',
+        'POST refunds' => 'Refund', 'PUT schedule' => 'Payment schedule', 'POST reopen' => 'Back to quotation', 'POST recolour' => 'Change colours', 'POST revise' => 'New version of an offer',
         'POST service_requests' => 'New service request', 'PUT service_requests' => 'Edit service request', 'DELETE service_requests' => 'Delete service request',
         'POST print_jobs' => 'Print list', 'PUT print_jobs' => 'Print list line', 'POST move' => 'Print list', 'DELETE print_jobs' => 'Print list line',
         'POST stock_order' => 'Stock order', 'POST cover_sizes' => 'Edit cover', 'PUT cheque' => 'Cheque', 'PUT warranty' => 'Warranty',

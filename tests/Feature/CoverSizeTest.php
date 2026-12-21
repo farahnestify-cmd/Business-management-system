@@ -71,4 +71,27 @@ class CoverSizeTest extends TestCase
         $this->assertSame(['147'], Cover::where('name', 'Gold Glossy')->pluck('size')->all());
         $this->postJson('/api/cover_sizes', ['name' => 'X', 'line' => 'Q', 'finish' => 'Glossy', 'stock' => ['120' => null, '147' => null]])->assertStatus(422);
     }
+
+    public function test_a_chosen_colour_can_change_until_it_goes_out_or_to_print(): void
+    {
+        $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
+        CoverType::create(['code' => 'Q', 'name' => 'Q']);
+        $base = Base::create(['name' => '2 gang', 'line' => '147', 'stock_on_hand' => 10]);
+        $black = Cover::create(['name' => 'Black Matte', 'line' => 'Q', 'size' => '147', 'finish' => 'Matte', 'stock_on_hand' => 10]);
+        $white = Cover::create(['name' => 'White Matte', 'line' => 'Q', 'size' => '147', 'finish' => 'Matte', 'stock_on_hand' => 10]);
+        $small = Cover::create(['name' => 'White Matte', 'line' => 'Q', 'size' => '120', 'finish' => 'Matte', 'stock_on_hand' => 10]);
+        $c = Client::create(['name' => 'Villa', 'type' => 'End User', 'region' => 'West Bank']);
+        $id = $this->postJson('/api/transactions', ['clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'With Programming',
+            'date' => '2026-12-21', 'lines' => [['kind' => 'combo', 'baseId' => $base->id, 'coverType' => 'Q', 'qty' => 2, 'unitPrice' => 60]]])->json('id');
+        $this->postJson("/api/transactions/$id/advance", ['status' => 'Agreement'])->assertOk();
+        $line = TransactionItem::first();
+        $this->postJson("/api/transactions/$id/colours", ['lines' => [['lineId' => $line->id, 'covers' => [['coverId' => $black->id, 'qty' => 2]]]]])->assertOk();
+
+        $this->postJson("/api/transactions/$id/recolour", ['lines' => [['lineId' => $line->id, 'coverId' => $small->id]]])->assertStatus(422);   // wrong size
+        $this->postJson("/api/transactions/$id/recolour", ['lines' => [['lineId' => $line->id, 'coverId' => $white->id]]])->assertOk();
+        $this->assertSame($white->id, $line->fresh()->cover_id);
+
+        \App\Models\PrintJob::create(['transaction_id' => $id, 'transaction_item_id' => $line->id, 'cover_id' => $white->id, 'qty' => 2, 'status' => 'to_print']);
+        $this->postJson("/api/transactions/$id/recolour", ['lines' => [['lineId' => $line->id, 'coverId' => $black->id]]])->assertStatus(422);   // sent to print
+    }
 }

@@ -51,6 +51,7 @@ Route::middleware('auth')->group(function () {
             Route::post('transactions/{transaction}/revise', [SalesController::class, 'revise']);
             Route::put('transactions/{transaction}/schedule', [SalesController::class, 'schedule']);
             Route::post('transactions/{transaction}/reopen', [SalesController::class, 'reopen']);
+            Route::post('transactions/{transaction}/recolour', [SalesController::class, 'recolour']);
             Route::put('transactions/{transaction}/warranty', [SalesController::class, 'warranty']);
             Route::post('transactions/{transaction}/print_jobs', [PrintJobController::class, 'generate']);
             Route::put('print_jobs/{printJob}', [PrintJobController::class, 'update']);
