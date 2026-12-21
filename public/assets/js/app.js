@@ -1899,7 +1899,7 @@ function offerStandard(l, ctx){
   var std=lineStandard(l, ctx);
   return (l.kind==="service" && !l.serviceId) ? std : std*ctx.rate;
 }
-/* Full view: the offer builder takes the whole screen (remembered on this computer). */
+/* Full view: the offer builder takes the full height of the screen, same width (remembered on this computer). */
 function setComposerFull(on){
   $("composer").classList.toggle("full", on);
   $("of-full").textContent = on ? "Normal view" : "Full view";
