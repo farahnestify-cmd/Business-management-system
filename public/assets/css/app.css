@@ -450,6 +450,11 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-sign div{border-top:1px solid #1E1F20; padding-top:7px; font-size:11px; letter-spacing:.11em; text-transform:uppercase; color:#6C6D6F}
 #doc .d-foot{margin-top:26px; display:flex; justify-content:space-between; font-size:11px; color:#8E8F91; letter-spacing:.04em}
 #doc-sheet{max-width:760px}
+#doc-sheet .doc-head{flex-wrap:wrap; row-gap:12px}
+#doc-sheet .doc-head h3{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1}
+#doc-sheet .doc-tools{flex-basis:100%; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+#doc-sheet .doc-tools .grow{flex:1}
+#doc-sheet .doc-tools .btn{white-space:nowrap}
 #doc-sheet .sheet-body{padding:0; background:#F1F1F1}
 /* Full-screen preview: the whole window, pages at A4 width on a grey desk, like a PDF viewer. */
 #doc-overlay.doc-full{padding:0}
