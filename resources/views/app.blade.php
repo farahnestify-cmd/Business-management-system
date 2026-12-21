@@ -721,6 +721,7 @@
     <div class="sheet-head">
       <h3 id="of-title">New price offer</h3>
       <div style="display:flex; gap:8px">
+        <button class="btn quiet sm" type="button" id="of-full" title="Use the whole screen">Full view</button>
         <button class="btn quiet sm" type="button" id="of-cancel">Discard</button>
         <button class="btn primary sm" type="button" id="of-save">Save quotation</button>
       </div>

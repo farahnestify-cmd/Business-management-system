@@ -282,6 +282,8 @@ body.resizing{cursor:ew-resize; user-select:none}
 
 /* Composer (full-screen) */
 #composer .sheet{max-width:1040px; margin:24px auto; align-self:flex-start}
+#composer.full .sheet{max-width:none; width:100%; margin:0; height:100vh; border-radius:0; display:flex; flex-direction:column}
+#composer.full .sheet-body{flex:1; max-height:none}
 .kv{display:flex; flex-direction:column; gap:3px}
 .kv .k{font-size:10px; font-weight:600; letter-spacing:.11em; text-transform:uppercase; color:var(--text-3)}
 .kv .v{font-size:13.5px}

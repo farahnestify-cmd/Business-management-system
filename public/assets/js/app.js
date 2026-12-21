@@ -1899,7 +1899,35 @@ function offerStandard(l, ctx){
   var std=lineStandard(l, ctx);
   return (l.kind==="service" && !l.serviceId) ? std : std*ctx.rate;
 }
-function renderComposer(){ return withCur(state.offer.currency, renderComposerIn); }
+/* Full view: the offer builder takes the whole screen (remembered on this computer). */
+function setComposerFull(on){
+  $("composer").classList.toggle("full", on);
+  $("of-full").textContent = on ? "Normal view" : "Full view";
+  try{ localStorage.setItem("nestify.composerFull", on ? "1" : ""); }catch(e){}
+}
+$("of-full").addEventListener("click", function(){ setComposerFull(!$("composer").classList.contains("full")); });
+try{ if(localStorage.getItem("nestify.composerFull")) setComposerFull(true); }catch(e){}
+
+/* Redrawing the offer must not take the cursor out of the box being typed in. */
+function renderComposer(){
+  var a=document.activeElement, spot=null;
+  if(a && $("composer").contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){
+    var row=a.closest(".li");
+    var caret=null; try{ caret=a.selectionStart; }catch(e){}
+    spot={id:a.id, i:row ? row.dataset.i : null, f:a.dataset.f, value:a.value, typed:a.tagName!=="SELECT", start:caret, end:caret===null ? null : a.selectionEnd};
+  }
+  var out=withCur(state.offer.currency, renderComposerIn);
+  if(spot){
+    var el = spot.id ? $(spot.id) : (spot.i!==null && spot.f ? $("of-lines").querySelector('.li[data-i="'+spot.i+'"] [data-f="'+spot.f+'"]') : null);
+    if(el && el!==document.activeElement){
+      /* Keep what is being typed as typed (no "12.00" while writing 12.5). */
+      if(spot.typed && el.tagName!=="SELECT") el.value=spot.value;
+      el.focus({preventScroll:true});
+      try{ if(spot.start!=null && el.setSelectionRange) el.setSelectionRange(spot.start, spot.end); }catch(e){}
+    }
+  }
+  return out;
+}
 function renderComposerIn(){
   /* An account kept to one region writes offers for that region only. */
   var ro=regionOnly("sales"); $("of-region").disabled=!!ro; if(ro) $("of-region").value=ro;
@@ -1972,11 +2000,11 @@ function renderComposerIn(){
                 return '<option value="'+cv.id+'"'+(cv.id===String(ln.coverId)?" selected":"")+'>'+esc(cv.name)+' · '+num(cv.stockOnHand)+' in stock</option>'; }).join("")+'</select>'
             : '<div class="tiny faint" style="margin-top:4px">'+(coverById(ln.coverId) ? 'colour: '+esc(coverById(ln.coverId).name) : 'not shown to the client · colours after approval')+'</div>') : '')+
       '</div>'+
-      '<div><div class="lbl">'+(ln.kind==="service" ? "Units" : "Qty")+'</div><input data-f="qty" type="number" min="0" step="1" value="'+num(ln.qty)+'">'+
+      '<div><div class="lbl">'+(ln.kind==="service" ? "Units" : "Qty")+'</div><input data-f="qty" type="text" inputmode="decimal" autocomplete="off" value="'+num(ln.qty)+'">'+
         (num(ln.qty)===0 && lineReady(ln) ? '<div class="tiny faint" style="margin-top:4px">optional</div>' : '')+
         (avail!=null && num(ln.qty)>avail ? '<div class="tiny" style="color:var(--warn); margin-top:4px">'+(avail>0 ? 'only '+avail+' available' : 'none available')+'</div>' : '')+'</div>'+
       '<div><div class="lbl">Book price</div><div class="fixed">'+money(suggested)+'</div></div>'+
-      '<div><div class="lbl">You charge</div><input data-f="price" type="number" step="0.01" value="'+num(ln.unitPrice).toFixed(2)+'"></div>'+
+      '<div><div class="lbl">You charge</div><input data-f="price" type="text" inputmode="decimal" autocomplete="off" value="'+num(ln.unitPrice).toFixed(2)+'"></div>'+
       '<div><div class="lbl">Line</div><div class="fixed">'+money(lineTotal)+
         '<div class="tiny '+(flagged?"":"faint")+'" style="'+(flagged?"color:var(--warn)":"")+'">'+
           marginTxt+(flagged ? (marginTxt?" · ":"")+(off>0?"+":"")+money0(off)+" off book" : "")+'</div></div></div>'+
