@@ -1,3 +1,9 @@
+/* SF Pro Display for documents: used when installed on the computer, or when its files are put
+   in public/fonts (see public/fonts/README.txt). Apple does not allow it to be shipped with the app. */
+@font-face{font-family:'SF Pro Display'; font-weight:400; font-style:normal; src:local('SF Pro Display'), local('SFProDisplay-Regular'), url('../../fonts/SF-Pro-Display-Regular.otf') format('opentype')}
+@font-face{font-family:'SF Pro Display'; font-weight:500; font-style:normal; src:local('SF Pro Display Medium'), local('SFProDisplay-Medium'), url('../../fonts/SF-Pro-Display-Medium.otf') format('opentype')}
+@font-face{font-family:'SF Pro Display'; font-weight:600; font-style:normal; src:local('SF Pro Display Semibold'), local('SFProDisplay-Semibold'), url('../../fonts/SF-Pro-Display-Semibold.otf') format('opentype')}
+@font-face{font-family:'SF Pro Display'; font-weight:700; font-style:normal; src:local('SF Pro Display Bold'), local('SFProDisplay-Bold'), url('../../fonts/SF-Pro-Display-Bold.otf') format('opentype')}
 /* ============================================================
    Nestify Desk — operations system
    Palette: nestify — the wordmark's grey (#494A4B) on white and neutral greys; colour only for status
@@ -38,6 +44,8 @@
 
   --f-ui:'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono:'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Printed documents: SF Pro Display where the computer has it, else the closest system font. */
+  --f-doc:'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -350,7 +358,9 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 .p-item .mono{color:var(--text-2); font-size:12px}
 
 /* ---------------- Printable documents ---------------- */
-#doc{background:#FFFFFF; color:#1E1F20; font-size:14.5px}
+#doc{background:#FFFFFF; color:#1E1F20; font-size:14.5px; font-family:var(--f-doc)}
+/* Numbers in documents use the same font, with even-width digits. */
+#doc .d-kind .r, #doc .d-kind .dt, #doc tbody td.num, #doc .d-tot .r span:last-child, #doc .mono, #doc .num{font-family:var(--f-doc); font-variant-numeric:tabular-nums; letter-spacing:0}
 /* One .d-page is one page of the PDF; on screen they simply stack. */
 #doc .d-page{background:#FFFFFF; padding:46px 48px 40px; position:relative}
 #doc .d-page + .d-page{border-top:1px solid #E6E6E6}

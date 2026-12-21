@@ -1198,7 +1198,7 @@ function openTxIn(id){
   var lines=(t.lineItems||[]).map(function(li){
     var left=lineLeft(li);
     return '<tr><td>'+esc(li.name)+(li.kind==="service" ? '<div class="tiny faint">labour · no stock</div>' : '')+
-      (li.kind==="combo" ? '<div class="tiny'+(needsColour(li) ? '" style="color:var(--warn)"' : ' faint"')+'>'+esc(comboDetail(li))+'</div>' : '')+'</td><td class="num">'+num(li.qty)+(li.unit ? ' <span class="tiny faint">'+esc(li.unit)+'</span>' : '')+'</td>'+
+      (li.kind==="combo" ? '<div class="tiny'+(needsColour(li) ? '" style="color:var(--warn)"' : ' faint"')+'>'+esc(comboDetail(li))+'</div>' : '')+'</td><td class="num">'+(li.kind==="service" && !li.serviceId ? '' : num(li.qty))+(li.unit && !(li.kind==="service" && !li.serviceId) ? ' <span class="tiny faint">'+esc(li.unit)+'</span>' : '')+'</td>'+
       (showDelivered ? '<td class="num">'+(li.kind==="service" ? '<span class="faint">—</span>' : (left>0 ? '<span style="color:var(--warn)">'+num(li.deliveredQty)+'</span>' : num(li.deliveredQty)))+'</td>' : '')+
       '<td class="num">'+money(li.unitPrice)+'</td>'+
       '<td class="num">'+money(num(li.qty)*num(li.unitPrice))+'</td></tr>';
@@ -2364,7 +2364,9 @@ function openDocIn(t, kind, updated){
     if(isNote) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td><td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(lineLeft(li)||"—")+'</td></tr>';
     if(isWarranty) return '<tr>'+start+'<td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(w.until ? fmtDate(w.until) : "—")+'</td></tr>';
     if(num(li.qty)===0) return '<tr class="opt">'+start+'<td class="c">optional</td><td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">—</td></tr>';
-    return '<tr>'+start+'<td class="c">'+num(li.qty)+(li.unit ? ' '+esc(li.unit) : '')+'</td>'+
+    /* "Something else" (a service typed in) is one charge: no quantity printed. */
+    var oneCharge = li.kind==="service" && !li.serviceId;
+    return '<tr>'+start+'<td class="c">'+(oneCharge ? '' : num(li.qty)+(li.unit ? ' '+esc(li.unit) : ''))+'</td>'+
       '<td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">'+docMoney(num(li.qty)*num(li.unitPrice))+'</td></tr>';
   }).join("");
 
