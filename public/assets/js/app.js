@@ -1327,6 +1327,8 @@ function openTxIn(id){
       '<button class="btn sm" type="button" id="tx-wa" title="Send the client a ready message on WhatsApp">WhatsApp</button>'+
       (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
       (t.status==="Quotation" ? '<button class="btn quiet sm" type="button" id="tx-edit">Edit</button>' : '')+
+      (t.status!=="Quotation" && t.status!=="Cancelled" ? '<button class="btn sm" type="button" id="tx-schedule">Payment schedule</button>' : '')+
+      (t.status==="Agreement" && !deliveredSome(t) ? '<button class="btn quiet sm" type="button" id="tx-reopen" title="The client wants changes: make it a quotation again">Back to quotation</button>' : '')+
       next.filter(function(a){ return !(a==="Cancelled" && deliveredSome(t)); }).map(function(a){
         var label = a==="Cancelled" ? "Cancel deal" : (a!=="Delivered" ? "Move to "+a : (plan.later.length ? "Deliver what is in stock" : "Deliver"));
         var blocked = a==="Delivered" && !plan.now.length;
@@ -1361,6 +1363,12 @@ function openTxIn(id){
   wireOfferProject(t);
   if($("tx-warranty")) $("tx-warranty").addEventListener("click", function(){ warrantyForm(t); });
   if($("tx-wa")) $("tx-wa").addEventListener("click", function(){ whatsappForm(clientById(t.clientId), t); });
+  if($("tx-schedule")) $("tx-schedule").addEventListener("click", function(){ scheduleForm(t); });
+  if($("tx-reopen")) $("tx-reopen").addEventListener("click", function(){
+    if(!window.confirm("Make "+t.refNo+" a quotation again? It can then be edited or revised, and agreed again later."+
+      ((state.printJobs||[]).some(function(j){ return j.transactionId===t.id; }) ? "\nIts print list is cleared." : ""))) return;
+    send("POST", "transactions/"+t.id+"/reopen", {}, function(){ openTx(t.id); }, t.refNo+" is a quotation again");
+  });
   wireDealPrint(t);
   if(!can("sales",2)){
     var amt=$("tx-amt"); if(amt) amt.closest(".grid").remove();
@@ -1609,6 +1617,59 @@ function deliveryLogHtml(t, printed){
   return '<div class="section"><p class="eyebrow">Delivery log</p><div class="panel"><div class="table-wrap"><table>'+
     '<thead><tr><th>Date</th><th>Movement</th><th>Item</th><th class="num">Qty</th><th>By</th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>';
 }
+/* The payment schedule of an agreed deal, changed without touching the offer. Paid stages stay. */
+function scheduleForm(t){
+  var paid=(t.milestones||[]).filter(function(m){ return m.paid; });
+  var rows=(t.milestones||[]).filter(function(m){ return !m.paid; }).map(function(m){ return {label:m.label, amount:num(m.amount), dueDate:m.dueDate||""}; });
+  var left=function(){ return Math.round((txTotal(t)-sum(paid, function(m){ return num(m.amount); }))*100)/100; };
+  function draw(){
+    var planned=sum(rows, function(r){ return num(r.amount); });
+    $("sch-box").innerHTML=
+      (paid.length ? '<p class="tiny muted" style="margin:0 0 8px">Paid and kept: '+paid.map(function(m){ return esc(m.label)+' '+money(m.amount); }).join(" · ")+'</p>' : '')+
+      (rows.length ? rows.map(function(r, i){
+        return '<div class="mrow" style="grid-template-columns:1.4fr 110px 140px 36px; margin-bottom:6px" data-i="'+i+'">'+
+          '<input data-f="label" type="text" value="'+esc(r.label)+'" placeholder="Stage">'+
+          '<input data-f="amount" type="number" min="0" step="0.01" class="mono" value="'+num(r.amount)+'">'+
+          '<input data-f="dueDate" type="date" class="mono" value="'+esc(r.dueDate)+'">'+
+          '<button class="btn quiet sm" type="button" data-f="rm" aria-label="Remove stage">×</button></div>';
+      }).join("") : '<p class="tiny muted">No open stages: the balance is one payment.</p>')+
+      '<p class="tiny" id="sch-sum" style="margin:6px 0 0; color:'+(Math.abs(planned-left())<0.01 || !rows.length ? 'var(--good)' : 'var(--warn)')+'">Stages '+money(planned)+' of '+money(left())+' still to plan</p>';
+    $("sch-box").querySelectorAll(".mrow[data-i]").forEach(function(row){
+      var r=rows[Number(row.dataset.i)];
+      row.querySelectorAll("[data-f]").forEach(function(inp){
+        var f=inp.dataset.f;
+        if(f==="rm"){ inp.addEventListener("click", function(){ rows.splice(Number(row.dataset.i),1); draw(); }); return; }
+        inp.addEventListener("input", function(){
+          r[f] = f==="amount" ? num(inp.value) : inp.value;
+          if(f==="amount"){ var p=sum(rows, function(x){ return num(x.amount); }), el=$("sch-sum");
+            el.textContent="Stages "+money(p)+" of "+money(left())+" still to plan"; el.style.color = Math.abs(p-left())<0.01 ? "var(--good)" : "var(--warn)"; }
+        });
+      });
+    });
+  }
+  openForm("Payment schedule — "+t.refNo, [
+    {html:'<div style="display:flex; gap:8px; margin-bottom:10px"><button class="btn sm" type="button" id="sch-std">Standard 40 / 50 / 10</button>'+
+      '<button class="btn sm" type="button" id="sch-add">Add stage</button></div><div id="sch-box"></div>'},
+    {note:"Only the payment stages change; the offer, its items and prices stay as they are."}
+  ], function(){
+    var out=rows.filter(function(r){ return num(r.amount)>0; }).map(function(r){ return {label:r.label, amount:num(r.amount), dueDate:r.dueDate||null}; });
+    send("PUT", "transactions/"+t.id+"/schedule", {milestones:out}, function(){ closeForm(); openTx(t.id); }, "Payment schedule saved");
+    return false;
+  });
+  $("sch-add").addEventListener("click", function(){
+    var rest=Math.max(0, Math.round((left()-sum(rows, function(r){ return num(r.amount); }))*100)/100);
+    rows.push({label:"Stage "+(paid.length+rows.length+1), amount:rest, dueDate:""}); draw();
+  });
+  $("sch-std").addEventListener("click", function(){
+    var total=left(); if(total<=0){ toast("Nothing is left to plan on this deal", true); return; }
+    var dep=Math.round(total*0.4*100)/100, mid=Math.round(total*0.5*100)/100;
+    rows=[{label:"Deposit on order", amount:dep, dueDate:todayISO()}, {label:"On delivery of equipment", amount:mid, dueDate:""},
+      {label:"On commissioning and handover", amount:Math.round((total-dep-mid)*100)/100, dueDate:""}];
+    draw();
+  });
+  draw();
+}
+
 /* After agreement: each base line sold by cover type gets its colours and how many of each. */
 function coloursForm(t){
   var lines=(t.lineItems||[]).filter(function(li){ return needsColour(li) && !num(li.deliveredQty); });

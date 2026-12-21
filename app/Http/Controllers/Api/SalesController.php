@@ -12,6 +12,7 @@ use App\Models\Currency;
 use App\Models\Delivery;
 use App\Models\Milestone;
 use App\Models\Payment;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\Transaction;
@@ -777,6 +778,65 @@ class SalesController extends Controller
     }
 
     /** @return Milestone[] */
+    /**
+     * The payment schedule of a deal, changed on its own (the offer itself is not edited).
+     * Stages already paid stay as they are; the open ones are replaced by what was sent.
+     */
+    public function schedule(Request $request, Transaction $transaction)
+    {
+        $data = $request->validate([
+            'milestones' => 'present|array|max:20',
+            'milestones.*.label' => 'nullable|string|max:120',
+            'milestones.*.amount' => 'required|numeric|gt:0',
+            'milestones.*.dueDate' => 'nullable|date',
+        ]);
+        if ($transaction->status === 'Cancelled') {
+            return response()->json(['message' => 'A cancelled deal has no payment schedule.'], 409);
+        }
+        $paidStages = (float) $transaction->milestones()->whereNotNull('payment_id')->sum('amount');
+        $planned = $paidStages + array_sum(array_map(fn ($m) => (float) $m['amount'], $data['milestones']));
+        $total = $transaction->total();
+        if ($planned > $total + self::CENT) {
+            throw ValidationException::withMessages(['milestones' => 'The stages add up to '.number_format($planned, 2).', more than the deal\'s total of '.number_format($total, 2).'.']);
+        }
+        DB::transaction(function () use ($transaction, $data) {
+            $transaction->milestones()->whereNull('payment_id')->get()->each->delete();
+            $this->saveMilestones($transaction, $data['milestones'], (int) $transaction->milestones()->max('position') + 1);
+        });
+
+        return response()->json(['ok' => true, 'id' => (string) $transaction->id]);
+    }
+
+    /**
+     * An agreement goes back to being a quotation (the client wants changes after all).
+     * Nothing may have gone out yet, and no cover may have been sent to print.
+     */
+    public function reopen(Transaction $transaction)
+    {
+        return DB::transaction(function () use ($transaction) {
+            $tx = Transaction::lockForUpdate()->findOrFail($transaction->id);
+            if ($tx->status !== 'Agreement') {
+                return response()->json(['message' => 'Only an agreement can go back to a quotation.'], 409);
+            }
+            if ($tx->items->sum('delivered_qty') > 0) {
+                return response()->json(['message' => 'Part of this deal has already been delivered.'], 409);
+            }
+            if (PrintJob::where('transaction_id', $tx->id)->where('status', '!=', 'list')->exists()) {
+                return response()->json(['message' => 'Covers for this deal have already been sent to print. Take them off the print list first.'], 409);
+            }
+            PrintJob::where('transaction_id', $tx->id)->get()->each->delete();
+            $tx->status = 'Quotation';
+            $tx->agreement_date = null;
+            $tx->save();
+            // The other versions closed when this one was agreed come back as quotations.
+            $tx->versions()->where('id', '!=', $tx->id)->where('status', 'Cancelled')
+                ->where('cancel_reason', 'Another version ('.$tx->ref_no.') was confirmed.')->get()
+                ->each->update(['status' => 'Quotation', 'cancelled_by' => null, 'cancelled_at' => null, 'cancel_reason' => null]);
+
+            return response()->json(['ok' => true, 'id' => (string) $tx->id]);
+        });
+    }
+
     private function saveMilestones(Transaction $tx, array $stages, int $start = 0): array
     {
         $out = [];
