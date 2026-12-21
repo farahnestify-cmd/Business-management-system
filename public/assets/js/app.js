@@ -1101,7 +1101,6 @@ function salesRows(){
   if(f==="fromsales") return rows.filter(function(t){ return isLive(t) && t.fromSales; });
   if(f==="orders") return rows.filter(function(t){ return t.kind==="order"; });
   if(f==="open") return rows.filter(function(t){ return isLive(t) && t.status!=="Delivered"; });
-  if(f==="unpaid") return rows.filter(function(t){ return isLive(t) && txBalance(t)>0.004; });
   if(f==="all") return rows;
   return rows.filter(function(t){ return t.status===f; });
 }
