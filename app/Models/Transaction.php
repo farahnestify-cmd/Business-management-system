@@ -172,6 +172,7 @@ class Transaction extends Model
             'warrantyMonths' => $this->warranty_months,
             'warrantyStart' => self::d($this->warranty_start),
             'tableTitle' => (string) $this->table_title,
+            'salutation' => $this->salutation,
             'soldBy' => (string) $this->sold_by,
             'createdBy' => self::sid($this->created_by),
             'createdByName' => (string) $this->creator?->name,

@@ -202,6 +202,10 @@ tbody td{padding:11px 18px; border-bottom:1px solid var(--line); vertical-align:
 tbody tr:last-child td{border-bottom:none}
 tbody tr.clickable{cursor:pointer}
 tbody tr.clickable:hover{background:var(--surface-2)}
+/* The last record you added or changed in this list. */
+tbody tr.recent, tbody tr.recent:hover{background:var(--surface-2)}
+tbody tr.recent > td{box-shadow:inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
+tbody tr.recent > td:first-child{box-shadow:inset 3px 0 0 var(--accent), inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
 tbody td.strong{font-weight:600}
 .empty td{color:var(--text-3); text-align:center; padding:34px 18px; font-size:13px}
 .empty-block{padding:34px 22px; text-align:center; color:var(--text-3); font-size:13px}

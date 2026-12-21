@@ -495,12 +495,53 @@ function startDb(){
 }
 /* Run a write, refresh the data, then continue. */
 var sending=false;
+/* ============================================================
+   THE LAST RECORD YOU ADDED OR CHANGED stays marked in its list
+   (offers and sales orders, projects, contacts, products, bases, covers).
+   Kept per person on this computer.
+   ============================================================ */
+var RECENT_ROWS={transactions:'#sales-body tr[data-tx="ID"]', projects:'#projects-body tr[data-pj="ID"]', clients:'#contacts-body tr[data-c="ID"]',
+  products:'tr[data-edit="product:ID"]', bases:'tr[data-edit="base:ID"]', covers:'tr[data-edit="cover:ID"]'};
+function recentKey(){ return "nestify.recent."+((state.user && state.user.id) || ""); }
+function recentAll(){ try{ return JSON.parse(localStorage.getItem(recentKey())||"{}") || {}; }catch(e){ return {}; } }
+function markRecent(kind, id){
+  if(!RECENT_ROWS[kind] || !id) return;
+  var all=recentAll(); all[kind]=String(id);
+  try{ localStorage.setItem(recentKey(), JSON.stringify(all)); }catch(e){}
+  showRecent();
+}
+/* What a change was about, from its address: "clients/5", "transactions/12/advance", "projects" + the new id. */
+function noteRecent(method, path, res){
+  if(method==="DELETE" || method==="GET") return;
+  var m=/^(transactions|projects|clients|products|bases|covers)(?:\/(\d+))?(?:\/|$)/.exec(path||"");
+  if(m) markRecent(m[1], m[2] || (res && res.id));
+}
+var recentQueued=false;
+function showRecent(){
+  if(recentQueued) return; recentQueued=true;
+  requestAnimationFrame(function(){
+    recentQueued=false;
+    var all=recentAll();
+    document.querySelectorAll("tr.recent").forEach(function(r){
+      var keep=Object.keys(all).some(function(k){ return r.matches(RECENT_ROWS[k].replace("ID", all[k])); });
+      if(!keep) r.classList.remove("recent");
+    });
+    Object.keys(all).forEach(function(k){
+      if(!RECENT_ROWS[k]) return;
+      document.querySelectorAll(RECENT_ROWS[k].replace("ID", all[k])).forEach(function(r){ if(!r.classList.contains("recent")){ r.classList.add("recent"); r.title=r.title||"The last one you added or changed"; } });
+    });
+  });
+}
+/* Lists are redrawn often: mark the row again whenever they are. */
+new MutationObserver(function(){ showRecent(); }).observe(document.body, {childList:true, subtree:true});
+
 function send(method, path, body, done, okMsg){
   /* Ignore a second click while the first is still on its way. */
   if(sending) return Promise.resolve();
   sending=true; document.body.style.cursor="progress";
   document.querySelectorAll("#drawer-body button, #form-overlay .sheet-foot button").forEach(function(b){ b.disabled=true; });
   return api(method, path, body).then(function(res){
+    noteRecent(method, path, res);
     return reload().then(function(){ if(okMsg) toast(okMsg, false, res && res.undo); if(done) done(res); });
   }).catch(function(e){
     if(e.message!=="Signed out") toast(e.message || "Could not save", true);
@@ -1440,6 +1481,7 @@ function openComposer(tx, mode){
   $("of-notes").value = src ? (src.notes||"") : "";
   $("of-site").value = src ? (src.site||"") : "";
   $("of-table-title").value = src ? (src.tableTitle||"") : "";
+  $("of-sal").value = src ? txSalutation(src) : "";
   setDiscount(src && num(src.discountPct)>0 ? "custom" : "none", src ? num(src.discountPct) : 0);
   /* New offers are stamped with whoever writes them; anyone can be named instead. */
   $("of-seller").value = src ? (src.soldBy||"") : (state.user ? state.user.name : "");
@@ -1489,7 +1531,7 @@ function saveDraft(){
     window.localStorage.setItem(draftKey(), JSON.stringify({savedAt:new Date().toISOString(),
       offer:{mode:state.offer.mode, reviseOf:state.offer.reviseOf, setId:state.offer.setId||"", lines:state.offer.lines, milestones:state.offer.milestones||[],
         paidStages:state.offer.paidStages||[], ref:state.offer.ref||"", currency:state.offer.currency||"USD", fxRate:state.offer.fxRate||1},
-      fields:{client:val("of-client"), region:val("of-region"), date:val("of-date"), site:val("of-site"), tableTitle:val("of-table-title"), disc:val("of-disc"), discPick:val("of-disc-pick"), seller:val("of-seller"),
+      fields:{client:val("of-client"), region:val("of-region"), date:val("of-date"), site:val("of-site"), tableTitle:val("of-table-title"), sal:val("of-sal"), disc:val("of-disc"), discPick:val("of-disc-pick"), seller:val("of-seller"),
         paid:val("of-paid"), method:val("of-method"), due:val("of-due"), notes:val("of-notes"), type:radioVal("oftype"), service:radioVal("ofservice")}}));
   }catch(e){}
 }
@@ -1509,7 +1551,7 @@ function restoreDraft(d){
     currency:o.currency||"USD", fxRate:num(o.fxRate)||1};
   fillCurrencySelect();
   $("of-client").value=f.client||""; $("of-region").value=f.region||"West Bank"; $("of-date").value=f.date||todayISO();
-  $("of-site").value=f.site||""; $("of-table-title").value=f.tableTitle||""; setDiscount(f.discPick||"custom", num(f.disc)/100); $("of-seller").value=f.seller||""; $("of-paid").value=f.paid||0; $("of-method").value=f.method||"Cash";
+  $("of-site").value=f.site||""; $("of-table-title").value=f.tableTitle||""; $("of-sal").value=f.sal||""; setDiscount(f.discPick||"custom", num(f.disc)/100); $("of-seller").value=f.seller||""; $("of-paid").value=f.paid||0; $("of-method").value=f.method||"Cash";
   $("of-due").value=f.due||""; $("of-notes").value=f.notes||"";
   setRadio("oftype", f.type||"Direct"); setRadio("ofservice", f.service||"With Programming");
   $("of-paid-wrap").hidden = $("of-method-wrap").hidden = asRevision;
@@ -1835,13 +1877,14 @@ $("of-add").addEventListener("click", function(){
     editClient(null, function(newId){
       renderComposer();
       var c=clientById(newId); if(!c) return;
-      $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; applyClientDiscount(); renderComposer();
+      $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; $("of-sal").value=c.salutation||""; applyClientDiscount(); renderComposer();
     }, {region:$("of-region").value});
     return;
   }
   if(id==="of-client"){
     var c=clientById($("of-client").value);
     if(c && c.region) $("of-region").value=c.region;
+    $("of-sal").value=(c && c.salutation) || "";
     applyClientDiscount();
   }
   renderComposer();
@@ -2221,7 +2264,7 @@ $("of-save").addEventListener("click", function(){
   var data={
     clientId:ctx.client.id, region:ctx.region, dealType:ctx.type, serviceType:ctx.service,
     date:ctx.date, dueDate:val("of-due") || null, notes:val("of-notes"),
-    site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"),
+    site:val("of-site"), tableTitle:val("of-table-title"), soldBy:val("of-seller"), salutation:val("of-sal")||"none",
     salesOrder:isOrder, warrantyMonths:val("of-warranty")==="" ? null : valNum("of-warranty"),
     paid:paid, method:val("of-method"), chequeNo:val("of-cq-no")||null, chequeBank:val("of-cq-bank")||null, chequeDue:val("of-cq-due")||null, setId:state.offer.setId||null, projectId:(!editId && !rev && state.offer.projectId) ? Number(state.offer.projectId) : null,
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
@@ -2238,6 +2281,7 @@ $("of-save").addEventListener("click", function(){
   /* The server hands out the reference number, so two people saving at once never collide. */
   api(editId ? "PUT" : "POST", "transactions"+(editId ? "/"+editId : (rev ? "/"+rev.id+"/revise" : "")), data).then(function(res){
     clearDraft();
+    markRecent("transactions", res.id || editId);
     return reload().then(function(){
       toast(editId ? "Updated "+res.refNo : (rev ? "Saved as "+res.refNo+" — the earlier version stays until one is confirmed"
         : (isOrder ? (res.complete ? res.refNo+" saved and delivered" : res.refNo+" saved — "+(res.delivered && res.delivered.length ? "delivered what is in stock; " : "")+"the rest waits on To deliver")
@@ -2569,9 +2613,15 @@ function docBaseName(){
   return name.replace(/[\\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "Document";
 }
 function docFileName(){ return docBaseName()+".pdf"; }
+/* How a deal addresses its client: the title chosen on the offer, else the client's own. */
+function txSalutation(t){
+  if(t && t.salutation) return t.salutation==="none" ? "" : t.salutation;
+  var c=t ? clientById(t.clientId) : null;
+  return (c && c.salutation) || "";
+}
 function clientAddress(t){
-  var c=clientById(t.clientId)||{};
-  return ((c.salutation ? c.salutation+" " : "")+(t.clientName||c.name||"")).trim();
+  var c=clientById(t.clientId)||{}, sal=txSalutation(t);
+  return ((sal ? sal+" " : "")+(t.clientName||c.name||"")).trim();
 }
 /* ============================================================
    WHATSAPP: a ready message to the client, opened in WhatsApp with one click
@@ -2600,7 +2650,7 @@ function nextDue(t){
   return bal>0.004 ? {label:"", amount:bal, due:t.dueDate} : null;
 }
 function waMessage(kind, c, t){
-  var v=waVoice(c), co=(state.settings.name||"nestify"), intro=v.hi+"،\nمعك شركة "+co+" للأنظمة الذكية.. إن شاء الله "+v.be+" بخير.";
+  var v=waVoice(t ? Object.assign({}, c, {salutation:txSalutation(t)}) : c), co=(state.settings.name||"nestify"), intro=v.hi+"،\nمعك شركة "+co+" للأنظمة الذكية.. إن شاء الله "+v.be+" بخير.";
   var thanks="\n"+v.you.replace("يعطي","ويعطي")+" ألف عافية يا رب";
   if(kind==="quote") return intro+"\nهاد عرض السعر برقم "+rootRefOf(t)+(t.site ? " ("+t.site+")" : "")+".\n"+v.look+" نظرة عليه، وأي استفسار إحنا جاهزين."+thanks;
   if(kind==="reminder"){
@@ -3612,7 +3662,7 @@ function linkOfferToProject(p){
 function newOfferForProject(p){
   setView("sales"); openComposer();
   state.offer.projectId=p.id;
-  if(p.clientId && clientById(p.clientId)){ $("of-client").value=p.clientId; applyClientDiscount(); }
+  if(p.clientId && clientById(p.clientId)){ $("of-client").value=p.clientId; $("of-sal").value=clientById(p.clientId).salutation||""; applyClientDiscount(); }
   if(p.region) $("of-region").value=p.region;
   if($("of-site") && !$("of-site").value) $("of-site").value=p.name+(p.city ? ", "+p.city : "");
   $("of-title").textContent="New price offer · project "+p.name;
@@ -3788,7 +3838,7 @@ function dealsOwed(rows){ return sum(rows.filter(isAgreed), function(t){ return 
 /* A sales order: the client, the items, and out of the door the same day. */
 function openSalesOrder(client){
   openComposer(null, "order");
-  if(client){ $("of-client").value=client.id; if(client.region) $("of-region").value=client.region; applyClientDiscount(); }
+  if(client){ $("of-client").value=client.id; if(client.region) $("of-region").value=client.region; $("of-sal").value=client.salutation||""; applyClientDiscount(); }
   renderComposer();
 }
 function openContact(id){
@@ -3838,7 +3888,7 @@ function openContact(id){
   if($("c-edit")) $("c-edit").addEventListener("click", function(){ closeDrawer(); editClient(c); });
   if($("c-offer")) $("c-offer").addEventListener("click", function(){
     closeDrawer(); openComposer();
-    $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; applyClientDiscount(); renderComposer();
+    $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; $("of-sal").value=c.salutation||""; applyClientDiscount(); renderComposer();
   });
 }
 function editClient(c, onAdded, preset){
