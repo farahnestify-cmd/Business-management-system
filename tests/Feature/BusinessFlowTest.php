@@ -62,7 +62,7 @@ class BusinessFlowTest extends TestCase
 
         $this->assertSame(8, $product->fresh()->stock_on_hand);
         $this->assertSame(15, $base->fresh()->stock_on_hand);
-        $this->assertSame(15, $cover->fresh()->stock_on_hand);
+        $this->assertSame(20, $cover->fresh()->stock_on_hand);   // covers leave the shelf when printed, not with the bases
 
         $tx = collect($this->getJson('/api/bootstrap')->json('transactions'))->firstWhere('id', $id);
         $this->assertSame('Delivered', $tx['status']);

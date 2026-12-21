@@ -111,7 +111,17 @@ class PrintJobController extends Controller
                 $line = $job->transaction_item_id ? TransactionItem::lockForUpdate()->find($job->transaction_item_id) : null;
 
                 if ($data['action'] === 'send') {
-                    // Sent to print: the blank covers leave the shelf.
+                    // Sent to print: the blank covers are held for this job (still on the shelf).
+                    $cover = Cover::lockForUpdate()->find($job->cover_id);
+                    if ($cover) {
+                        $held = (int) PrintJob::where('cover_id', $cover->id)->where('status', 'to_print')->sum('qty');
+                        if ($cover->stock_on_hand - $held < $job->qty) {
+                            throw ValidationException::withMessages(['ids' => 'Only '.max(0, $cover->stock_on_hand - $held).' '.$cover->name.' free on the shelf, '.$job->qty.' needed.']);
+                        }
+                    }
+                    $job->fill(['status' => 'to_print', 'sent_on' => $today]);
+                } elseif ($data['action'] === 'printed') {
+                    // Printed: now the blank covers leave the shelf.
                     $cover = Cover::lockForUpdate()->find($job->cover_id);
                     if ($cover) {
                         if ($cover->stock_on_hand < $job->qty) {
@@ -120,8 +130,6 @@ class PrintJobController extends Controller
                         $cover->decrement('stock_on_hand', $job->qty);
                     }
                     $line?->increment('cover_prepared', $job->qty);
-                    $job->fill(['status' => 'to_print', 'sent_on' => $today]);
-                } elseif ($data['action'] === 'printed') {
                     $job->fill(['status' => 'printed', 'printed_on' => $today]);
                 } elseif ($data['action'] === 'stock') {
                     $ready = Cover::lockForUpdate()->findOrFail($data['readyCoverId']);
@@ -136,6 +144,9 @@ class PrintJobController extends Controller
                     $job->fill(['status' => 'printed', 'ready_cover_id' => $ready->id, 'printed_on' => $today]);
                 } elseif ($data['action'] === 'delivered') {
                     $job->fill(['status' => 'delivered', 'delivered_on' => $today]);
+                } elseif ($job->status === 'to_print') {
+                    // Not printed yet: nothing is lost, the line simply goes back to the list.
+                    $job->fill(['status' => 'list', 'sent_on' => null, 'reprint_reason' => $data['reason'] ?? null, 'note' => $data['note'] ?? $job->note]);
                 } else {
                     // Printed wrong or changed: those covers are lost; the same line goes back to print.
                     if ($line && $job->status !== 'delivered') {

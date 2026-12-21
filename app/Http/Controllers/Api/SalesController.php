@@ -502,31 +502,20 @@ class SalesController extends Controller
                 $bases = $li->kind === 'combo'
                     ? array_filter([$load(Base::class, $li->base_id), $load(Base::class, $li->base2_id)])
                     : array_filter([$load(Product::class, $li->product_id)]);
-                $cover = $li->kind === 'combo' ? $load(Cover::class, $li->cover_id) : null;
-                // Covers already printed for this line (taken from the shelf when they went to the
-                // printer) go out without taking another from the shelf.
-                $prepared = $li->kind === 'combo' ? max(0, $li->cover_prepared - $li->cover_prepared_used) : 0;
+                // The covers do not go out with the bases: they are printed for the client and
+                // handed over through the print list (they leave the shelf when printed).
                 $limits = array_map(fn ($m) => max(0, $m->stock_on_hand), $bases);
-                if ($cover) {
-                    $limits[] = max(0, $cover->stock_on_hand) + $prepared;
-                }
-                // A base + cover pair can only go out as many times as the scarcer half allows.
-                $take = ($bases || $cover) && $limits ? min($left, ...$limits) : 0;
+                $take = $limits ? min($left, ...$limits) : 0;
 
                 if ($take > 0) {
                     foreach ($bases as $m) {
                         $m->stock_on_hand -= $take;
                     }
-                    $fromPrinted = min($take, $prepared);
-                    if ($cover) {
-                        $cover->stock_on_hand -= $take - $fromPrinted;
-                    }
-                    $li->cover_prepared_used += $fromPrinted;
                     $li->delivered_qty += $take;
                     $li->save();
                     $round[] = Delivery::create([
                         'transaction_id' => $tx->id, 'transaction_item_id' => $li->id, 'qty' => $take,
-                        'cover_qty' => $cover ? $take - $fromPrinted : null,
+                        'cover_qty' => $li->kind === 'combo' ? 0 : null,
                         'delivered_on' => now()->toDateString(), 'user_id' => auth()->id(),
                     ]);
                     $handed[] = ['name' => $li->name, 'qty' => $take];
@@ -590,17 +579,11 @@ class SalesController extends Controller
                 if ($row['qty'] > $li->delivered_qty) {
                     throw ValidationException::withMessages(["items.$i.qty" => 'Only '.$li->delivered_qty.' of '.$li->name.' is with the client.']);
                 }
-                // A printed cover that comes back is still this client's printed cover: it goes back
-                // to the line's prepared covers, not onto the shelf as a blank one.
-                $printedBack = $li->kind === 'combo' ? min($row['qty'], $li->cover_prepared_used) : 0;
+                // The bases come back to the shelf; covers are the client's printed ones and do not.
                 foreach ($this->stockParts($li) as $m) {
-                    $back = $m instanceof Cover ? $row['qty'] - $printedBack : $row['qty'];
-                    if ($back > 0) {
-                        $m->stock_on_hand += $back;
-                        $m->save();
-                    }
+                    $m->stock_on_hand += $row['qty'];
+                    $m->save();
                 }
-                $li->cover_prepared_used -= $printedBack;
                 $li->delivered_qty -= $row['qty'];
                 if ($row['outcome'] === 'remove') {
                     $li->qty -= $row['qty'];
@@ -808,8 +791,9 @@ class SalesController extends Controller
     /** The stock records a line draws on, locked: the product, or the base and the cover. */
     private function stockParts($li): array
     {
+        // Bases and products only: covers leave the shelf when they are printed, not with the delivery.
         $parts = $li->kind === 'combo'
-            ? [Base::lockForUpdate()->find($li->base_id), $li->base2_id ? Base::lockForUpdate()->find($li->base2_id) : null, Cover::lockForUpdate()->find($li->cover_id)]
+            ? [Base::lockForUpdate()->find($li->base_id), $li->base2_id ? Base::lockForUpdate()->find($li->base2_id) : null]
             : [Product::lockForUpdate()->find($li->product_id)];
 
         return array_values(array_filter($parts));
@@ -864,11 +848,19 @@ class SalesController extends Controller
     {
         return DB::transaction(function () use ($transaction) {
             $tx = Transaction::lockForUpdate()->findOrFail($transaction->id);
-            if ($tx->status !== 'Agreement') {
-                return response()->json(['message' => 'Only an agreement can go back to a quotation.'], 409);
-            }
             if ($tx->items->sum('delivered_qty') > 0) {
                 return response()->json(['message' => 'Part of this deal has already been delivered.'], 409);
+            }
+            // An invoice goes back one step, to the agreement.
+            if ($tx->status === 'Invoiced') {
+                $tx->status = 'Agreement';
+                $tx->invoice_date = null;
+                $tx->save();
+
+                return response()->json(['ok' => true, 'id' => (string) $tx->id, 'status' => 'Agreement']);
+            }
+            if ($tx->status !== 'Agreement') {
+                return response()->json(['message' => 'Only an agreement or an invoice can go back a step.'], 409);
             }
             if (PrintJob::where('transaction_id', $tx->id)->where('status', '!=', 'list')->exists()) {
                 return response()->json(['message' => 'Covers for this deal have already been sent to print. Take them off the print list first.'], 409);

@@ -288,10 +288,10 @@ function reservedFor(kind, id){
       if(kind==="product" && li.kind!=="combo" && li.productId===id) total+=left;
       if(kind==="base" && li.kind==="combo" && li.baseId===id) total+=left;
       if(kind==="base" && li.kind==="combo" && li.base2Id===id) total+=left;
-      /* Covers already printed for the line are not waiting on the shelf. */
-      if(kind==="cover" && li.kind==="combo" && li.coverId===id) total+=Math.max(0, left-coverPreparedLeft(li));
     });
   });
+  /* Covers are held once they are sent to print, and leave the shelf when printed. */
+  if(kind==="cover") (state.printJobs||[]).forEach(function(j){ if(j.status==="to_print" && j.coverId===id) total+=num(j.qty); });
   return total;
 }
 function incomingFor(kind, id){
@@ -306,6 +306,23 @@ function availableOf(kind, item){ return num(item.stockOnHand) - reservedFor(kin
 /* Covers printed for a line (or taken from the printed stock) that have not gone out yet. */
 function coverPreparedLeft(li){ return Math.max(0, num(li.coverPrepared)-num(li.coverPreparedUsed)); }
 function lineLeft(li){ return li.kind==="service" ? 0 : Math.max(0, num(li.qty)-num(li.deliveredQty)); }
+/* Covers of the deal not yet with the client: [to print (not yet printed), printed but not handed over]. */
+function coversPending(t){
+  var need=sum((t.lineItems||[]).filter(function(li){ return li.kind==="combo" && li.coverId; }), function(li){ return num(li.qty); });
+  var jobs=(state.printJobs||[]).filter(function(j){ return j.transactionId===t.id && j.status!=="wasted"; });
+  var withClient=sum(jobs.filter(function(j){ return j.status==="delivered"; }), function(j){ return num(j.qty); });
+  /* Deliveries from before covers went through printing took the covers with the bases. */
+  var lineIds=(t.lineItems||[]).filter(function(li){ return li.kind==="combo"; }).map(function(li){ return li.id; });
+  withClient+=sum((state.deliveries||[]).filter(function(d){ return d.type==="out" && lineIds.indexOf(d.lineId)>=0 && (d.coverQty==null || num(d.coverQty)>0); }),
+    function(d){ return d.coverQty==null ? num(d.qty) : num(d.coverQty); });
+  var printed=sum(jobs.filter(function(j){ return j.status==="printed"; }), function(j){ return num(j.qty); });
+  var toPrint=Math.max(0, need-withClient-printed);
+  return {toPrint:toPrint, printed:printed, any:toPrint+printed>0};
+}
+function coversPendingText(t){
+  var p=coversPending(t); if(!p.any) return "";
+  return [p.toPrint ? p.toPrint+" cover"+(p.toPrint>1?"s":"")+" still to print" : "", p.printed ? p.printed+" printed, to hand to the client" : ""].filter(Boolean).join(" · ");
+}
 function deliveredSome(t){ return (t.lineItems||[]).some(function(li){ return num(li.deliveredQty)>0; }); }
 /* What a delivery would hand over now and what would still wait for stock.
    Same rule as the server: each line takes what the shelf has, a base + cover
@@ -321,10 +338,9 @@ function deliveryPlan(t){
     var left=lineLeft(li); if(!left) return;
     if(needsColour(li)){ later.push({name:li.name+" (choose the cover colours)", qty:left, li:li}); return; }
     var keys = li.kind==="combo" ? [onShelf("base",li.baseId)].concat(li.base2Id ? [onShelf("base",li.base2Id)] : []) : [onShelf("product",li.productId)];
-    var ck = li.kind==="combo" ? onShelf("cover",li.coverId) : null, prep = li.kind==="combo" ? coverPreparedLeft(li) : 0;
-    var take=Math.min.apply(null, [left].concat(keys.map(function(k){ return shelf[k]; })).concat(ck ? [shelf[ck]+prep] : []));
+    /* Only the bases go out with a delivery; the covers come through the print list. */
+    var take=Math.min.apply(null, [left].concat(keys.map(function(k){ return shelf[k]; })));
     keys.forEach(function(k){ shelf[k]-=take; });
-    if(ck) shelf[ck]-=Math.max(0, take-prep);
     if(take>0) now.push({name:li.name+(li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : ""), qty:take, li:li});
     if(left-take>0) later.push({name:li.name, qty:left-take, li:li});
   });
@@ -991,6 +1007,12 @@ function buildQueue(){
     if(waiting>0) items.push({sev:"info", area:"inventory", title:waiting+" cover"+(waiting>1?"s":"")+" to print for "+t.clientName,
       detail:rootRefOf(t)+(unlistedCovers(t) ? " · not on the print list yet" : " · on the print list, not sent to print"), go:function(){ setView("sales"); openTx(t.id); }});
   });
+  /* Bases delivered, covers not yet with the client. */
+  if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && deliveredSome(t); }).forEach(function(t){
+    var txt=coversPendingText(t);
+    if(txt) items.push({sev:"warn", area:"inventory", title:"Covers for "+t.clientName+" — bases already delivered",
+      detail:rootRefOf(t)+" · "+txt, go:function(){ setView("sales"); openTx(t.id); }});
+  });
   /* Service requests left waiting. */
   if(can("service")) (state.serviceRequests||[]).forEach(function(r){
     var age=daysSince(r.openedOn);
@@ -1341,6 +1363,7 @@ function openTxIn(id){
       (t.status==="Quotation" ? '<button class="btn sm" type="button" id="tx-revise">Revise for the client</button>' : '')+
       (t.status!=="Quotation" && t.status!=="Cancelled" ? '<button class="btn sm" type="button" id="tx-schedule">Payment schedule</button>' : '')+
       (t.status==="Agreement" && !deliveredSome(t) ? '<button class="btn sm" type="button" id="tx-reopen" title="The client wants changes: make it a quotation again">Back to quotation</button>' : '')+
+      (t.status==="Invoiced" && !deliveredSome(t) ? '<button class="btn sm" type="button" id="tx-unbill" title="Take the invoice back: the deal is an agreement again">Back to agreement</button>' : '')+
     '</div>'+
     '<div class="tx-acts-row"><span class="tx-acts-k">Next step</span>'+
       next.filter(function(a){ return !(a==="Cancelled" && deliveredSome(t)); }).sort(function(a,b){ return (a==="Cancelled"?1:0)-(b==="Cancelled"?1:0); }).map(function(a){
@@ -1348,6 +1371,10 @@ function openTxIn(id){
         var blocked = a==="Delivered" && !plan.now.length;
         return (a==="Cancelled" ? '<span class="tx-acts-grow"></span>' : '')+'<button class="btn sm '+(a==="Cancelled"?"danger":"primary")+'" data-adv="'+a+'" type="button"'+(blocked?' data-blocked="1"':'')+'>'+label+'</button>'; }).join("")+
     '</div></div>'+
+    /* Bases went out: the covers still have to be printed and handed to the client. */
+    (deliveredSome(t) && coversPending(t).any ?
+      '<div class="panel" style="padding:12px 14px; border-color:var(--warn)"><div class="tiny" style="color:var(--warn)"><b>Covers:</b> '+esc(coversPendingText(t))+
+        '. They are not taken from the shelf with the bases: print them, then mark them With the client.</div></div>' : '')+
     deliveryLogHtml(t, false)+
     dealPrintHtml(t)+
     ((t.status==="Agreement" || t.status==="Invoiced") && (t.lineItems||[]).some(needsColour) ?
@@ -1374,6 +1401,10 @@ function openTxIn(id){
   if($("tx-warranty")) $("tx-warranty").addEventListener("click", function(){ warrantyForm(t); });
   if($("tx-wa")) $("tx-wa").addEventListener("click", function(){ whatsappForm(clientById(t.clientId), t); });
   if($("tx-schedule")) $("tx-schedule").addEventListener("click", function(){ scheduleForm(t); });
+  if($("tx-unbill")) $("tx-unbill").addEventListener("click", function(){
+    if(!window.confirm("Take the invoice back? "+t.refNo+" becomes an agreement again.")) return;
+    send("POST", "transactions/"+t.id+"/reopen", {}, function(){ openTx(t.id); }, t.refNo+" is an agreement again");
+  });
   if($("tx-reopen")) $("tx-reopen").addEventListener("click", function(){
     if(!window.confirm("Make "+t.refNo+" a quotation again? It can then be edited or revised, and agreed again later."+
       ((state.printJobs||[]).some(function(j){ return j.transactionId===t.id; }) ? "\nIts print list is cleared." : ""))) return;
@@ -1465,7 +1496,9 @@ function advance(t, next){
     /* Hands over what is on the shelf; anything short waits on the To deliver list. */
     send("POST", "transactions/"+t.id+"/deliver", {}, function(res){
       closeDrawer();
-      toast(res && res.complete ? t.refNo+" is fully delivered" : t.refNo+" part delivered — still to come: "+listQty((res&&res.waiting)||[]), false, res && res.undo);
+      var fresh=byId(state.transactions, t.id)||t, covers=coversPendingText(fresh);
+      toast((res && res.complete ? t.refNo+" is fully delivered" : t.refNo+" part delivered — still to come: "+listQty((res&&res.waiting)||[]))+
+        (covers ? ". Covers: "+covers : ""), false, res && res.undo);
     });
     return;
   }

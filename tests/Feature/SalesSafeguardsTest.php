@@ -104,10 +104,10 @@ class SalesSafeguardsTest extends TestCase
         $this->assertSame('O', $log[0]['by']);
     }
 
-    public function test_base_and_cover_pair_goes_out_as_many_times_as_the_scarcer_half(): void
+    public function test_bases_go_out_as_far_as_the_shelf_allows_and_covers_wait_for_printing(): void
     {
-        $base = Base::create(['name' => 'Switch', 'line' => 'Q', 'stock_on_hand' => 10]);
-        $cover = Cover::create(['name' => 'Black', 'line' => 'Q', 'stock_on_hand' => 4]);
+        $base = Base::create(['name' => 'Switch', 'line' => 'Q', 'stock_on_hand' => 4]);
+        $cover = Cover::create(['name' => 'Black', 'line' => 'Q', 'stock_on_hand' => 1]);
         $id = $this->postJson('/api/transactions', [
             'clientId' => $this->client->id, 'region' => 'West Bank', 'dealType' => 'Direct',
             'serviceType' => 'Without Programming', 'date' => now()->toDateString(),
@@ -117,8 +117,8 @@ class SalesSafeguardsTest extends TestCase
 
         $this->postJson("/api/transactions/$id/advance", ['status' => 'Delivered'])->assertOk()
             ->assertJsonPath('waiting.0.qty', 2);
-        $this->assertSame(6, $base->fresh()->stock_on_hand);
-        $this->assertSame(0, $cover->fresh()->stock_on_hand);
+        $this->assertSame(0, $base->fresh()->stock_on_hand);
+        $this->assertSame(1, $cover->fresh()->stock_on_hand);
     }
 
     public function test_cancelled_deal_with_payment_can_be_refunded_in_full_only(): void

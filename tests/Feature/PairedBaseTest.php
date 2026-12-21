@@ -40,11 +40,11 @@ class PairedBaseTest extends TestCase
         }
         $this->postJson("/api/transactions/$id/colours", ['lines' => [['lineId' => $li->id, 'covers' => [['coverId' => $cover->id, 'qty' => 2]]]]])->assertOk();
         $this->postJson("/api/transactions/$id/deliver")->assertOk();
-        $this->assertSame([3, 3, 3], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
+        $this->assertSame([3, 3, 5], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);   // the cover is printed later
 
-        // A return puts both bases and the cover back.
+        // A return puts both bases back.
         $this->postJson("/api/transactions/$id/returns", ['lineId' => $li->id, 'qty' => 1, 'outcome' => 'replace'])->assertOk();
-        $this->assertSame([4, 4, 4], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
+        $this->assertSame([4, 4, 5], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
 
         // A base on a deal as the second half cannot be deleted either.
         $this->deleteJson("/api/bases/{$b->id}")->assertStatus(409);
@@ -53,6 +53,6 @@ class PairedBaseTest extends TestCase
         $b->update(['stock_on_hand' => 1]);
         $this->postJson('/api/transactions', $deal + ['salesOrder' => true, 'lines' => [['coverId' => $cover->id] + $line]])
             ->assertCreated()->assertJsonPath('complete', false)->assertJsonPath('waiting.0.qty', 1);
-        $this->assertSame([3, 0, 3], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
+        $this->assertSame([3, 0, 5], [$a->fresh()->stock_on_hand, $b->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
     }
 }

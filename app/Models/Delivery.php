@@ -37,6 +37,8 @@ class Delivery extends Model
             'base2Id' => self::sid($li?->base2_id),
             'coverId' => self::sid($li?->cover_id),
             'qty' => (int) $this->qty,
+            // Covers that left with the bases (deliveries made before covers went through printing).
+            'coverQty' => $this->cover_qty === null ? null : (int) $this->cover_qty,
             'type' => $this->type ?: 'out',
             'note' => (string) $this->note,
             'date' => self::d($this->delivered_on),

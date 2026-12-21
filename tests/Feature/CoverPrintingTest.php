@@ -46,11 +46,13 @@ class CoverPrintingTest extends TestCase
         $this->putJson("/api/print_jobs/{$rest->id}", ['room' => 'Living', 'note' => 'light, curtain'])->assertOk();
         // Printed straight from the list is refused: it goes to print first.
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'printed'])->assertStatus(422);
-        // Sent to print: the blank covers leave the shelf.
+        // Sent to print: the blank covers are held, still on the shelf.
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'send'])->assertOk();
-        $this->assertSame([1, 7, 'to_print'], [$ready->fresh()->stock_on_hand, $blank->fresh()->stock_on_hand, $rest->fresh()->status]);
+        $this->assertSame([1, 10, 'to_print'], [$ready->fresh()->stock_on_hand, $blank->fresh()->stock_on_hand, $rest->fresh()->status]);
         $this->deleteJson("/api/print_jobs/{$rest->id}")->assertStatus(409);   // only lines still on the list
+        // Printed: now they leave the shelf.
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'printed'])->assertOk();
+        $this->assertSame(7, $blank->fresh()->stock_on_hand);
 
         // One batch was wrong: reprint wastes it and it goes to print again.
         $this->postJson('/api/print_jobs/move', ['ids' => [$rest->id], 'action' => 'reprint', 'reason' => 'Client changed the scene', 'note' => 'light, scene'])->assertOk();
@@ -79,7 +81,7 @@ class CoverPrintingTest extends TestCase
         $this->deleteJson("/api/print_jobs/{$again->id}")->assertStatus(409);
     }
 
-    public function test_without_printing_delivery_takes_the_cover_as_before(): void
+    public function test_delivery_takes_the_bases_and_leaves_the_covers_for_printing(): void
     {
         $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
         $base = Base::create(['name' => '1 gang', 'line' => 'Q', 'stock_on_hand' => 4]);
@@ -88,6 +90,6 @@ class CoverPrintingTest extends TestCase
         $this->postJson('/api/transactions', ['salesOrder' => true, 'clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct',
             'serviceType' => 'Without Programming', 'date' => '2026-12-14',
             'lines' => [['kind' => 'combo', 'baseId' => $base->id, 'coverId' => $cover->id, 'qty' => 2, 'unitPrice' => 60]]])->assertCreated();
-        $this->assertSame([2, 2], [$base->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
+        $this->assertSame([2, 4], [$base->fresh()->stock_on_hand, $cover->fresh()->stock_on_hand]);
     }
 }

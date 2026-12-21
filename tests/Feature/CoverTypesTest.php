@@ -63,7 +63,7 @@ class CoverTypesTest extends TestCase
 
         $this->postJson("/api/transactions/$id/deliver")->assertOk()->assertJsonPath('complete', true);
         $this->assertSame(5, $base->fresh()->stock_on_hand);
-        $this->assertSame(7, $black->fresh()->stock_on_hand);
-        $this->assertSame(8, $gold->fresh()->stock_on_hand);
+        $this->assertSame(10, $black->fresh()->stock_on_hand);   // covers go when printed
+        $this->assertSame(10, $gold->fresh()->stock_on_hand);
     }
 }

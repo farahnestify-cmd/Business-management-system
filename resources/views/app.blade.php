@@ -237,7 +237,7 @@
         <div id="inv-pane-printing" hidden>
           <div class="section">
             <div class="section-head">
-              <div><h2>Covers to print</h2><p class="sub">Covers are kept blank and printed with each client's icons. Every agreed deal's covers: on the print list (write the icons), to print, printed, with the client. A blank cover leaves the shelf when it is sent to print.</p></div>
+              <div><h2>Covers to print</h2><p class="sub">Covers are kept blank and printed with each client's icons. Every agreed deal's covers: on the print list (write the icons), to print, printed, with the client. A blank cover is held when it is sent to print and leaves the shelf when it is printed. Deliveries take only the bases.</p></div>
               <div class="segmented" id="pj-filter">
                 <button type="button" data-f="list" aria-pressed="true">Print list</button>
                 <button type="button" data-f="to_print">To print</button>

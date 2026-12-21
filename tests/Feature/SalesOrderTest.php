@@ -75,7 +75,7 @@ class SalesOrderTest extends TestCase
         $this->order([['kind' => 'combo', 'baseId' => $base->id, 'coverId' => $cover->id, 'qty' => 1, 'unitPrice' => 50]])
             ->assertCreated()->assertJsonPath('complete', true);
         $this->assertSame(3, $base->fresh()->stock_on_hand);
-        $this->assertSame(3, $cover->fresh()->stock_on_hand);
+        $this->assertSame(4, $cover->fresh()->stock_on_hand);   // printed and handed over through the print list
     }
 
     public function test_an_ordinary_offer_is_unchanged(): void
