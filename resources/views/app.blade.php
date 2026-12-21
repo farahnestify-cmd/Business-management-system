@@ -651,6 +651,12 @@
               <label style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; margin:0 0 10px"><input type="checkbox" id="ab-download" style="width:auto"> Download each automatic backup to this computer</label>
             </div>
             <p class="tiny muted" id="ab-status"></p>
+            <div class="grid g2" style="margin-top:14px; align-items:end">
+              <div class="field"><label for="docs-folder">Downloaded documents are also kept in</label>
+                <input id="docs-folder" type="text" class="mono" placeholder="C:\Users\…\Documents\Price offers" autocomplete="off"></div>
+              <div><button class="btn" type="button" id="docs-folder-save">Save folder</button></div>
+            </div>
+            <p class="tiny muted">Every PDF downloaded from the system is also saved on this computer, in a folder per client. Leave it empty for "Price offers" next to the app.</p>
             <div class="table-wrap" style="margin-top:8px"><table>
               <thead><tr><th>Copy kept on the server</th><th>Made</th><th class="num">Size</th><th></th></tr></thead>
               <tbody id="ab-list"></tbody>

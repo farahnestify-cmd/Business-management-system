@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\OfferSetController;
 use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\Api\PrintJobController;
+use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PurchaseOrderController;
 use App\Http\Controllers\Api\RecordController;
@@ -95,12 +96,16 @@ Route::middleware('auth')->group(function () {
             Route::delete('payroll_payments/{payrollPayment}', [PayrollController::class, 'destroy']);
         });
 
+        // A downloaded document is also kept in the client's folder on the main computer.
+        Route::post('documents', [DocumentController::class, 'store'])->middleware('perm:sales,1');
+
         // Accounts, backups and the bin: the owner only.
         Route::middleware('owner')->group(function () {
             Route::get('backup', [DataController::class, 'backup']);
             Route::get('backups', [DataController::class, 'backups']);
             Route::post('backups', [DataController::class, 'backupNow']);
             Route::put('backups/settings', [DataController::class, 'backupSettings']);
+            Route::put('documents/folder', [DocumentController::class, 'setFolder']);
             Route::put('backups/mail', [DataController::class, 'backupMail']);
             Route::post('backups/mail/send', [DataController::class, 'emailBackupNow']);
             Route::post('backups/mail/pending', [DataController::class, 'emailPending']);

@@ -2742,7 +2742,7 @@ function whatsappForm(c, t, kind){
     if(val("wa-kind")==="quote" && $("wa-pdf").checked && deal){
       openDoc(deal, "Quotation");
       setTimeout(function(){
-        ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); toast("PDF saved — drop it into the WhatsApp chat"); })
+        ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); keepDocCopy(pdf); toast("PDF saved — drop it into the WhatsApp chat"); })
           .catch(function(e){ toast(e.message || "Could not build the PDF", true); });
       }, 700);
     }
@@ -2758,10 +2758,21 @@ function whatsappForm(c, t, kind){
   if(!num0) toast("No phone number on "+c.name+" — type it in", true);
 }
 
+/* A downloaded document is also kept on the main computer: Price offers › the client › the file. */
+function keepDocCopy(pdf){
+  var t=docState.t; if(!t) return Promise.resolve(null);
+  return api("POST", "documents", {transactionId:Number(t.id), fileName:docFileName(), pdf:pdf.output("datauristring")})
+    .then(function(res){ return res; }, function(e){ toast("Downloaded, but not kept in the client's folder: "+(e.message||"error"), true); return null; });
+}
+function keptMsg(res){
+  if(!res || !res.folder) return "PDF saved";
+  var parts=String(res.folder).split(/[\\\/]/).filter(Boolean);
+  return "PDF saved, and kept in "+parts.slice(-2).join(" › ");
+}
 $("doc-pdf").addEventListener("click", function(){
   var btn=this; if(btn.disabled) return;
   var label=btn.textContent; btn.disabled=true; btn.textContent="Preparing…";
-  ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); toast("PDF saved"); })
+  ensurePdfLibs().then(docToPdf).then(function(pdf){ pdf.save(docFileName()); return keepDocCopy(pdf).then(function(res){ toast(keptMsg(res)); }); })
     .catch(function(e){ toast(e.message || "Could not build the PDF — please try again", true); })
     .then(function(){ btn.disabled=false; btn.textContent=label; });
 });
@@ -4846,6 +4857,7 @@ function abKey(){ return "nestify.backup."+(state.user ? state.user.id : "anon")
 function abDownloadOn(){ try{ return localStorage.getItem(abKey()+".auto")!=="0"; }catch(e){ return true; } }
 function loadBackups(){
   if(!isOwner()) return;
+  if(document.activeElement!==$("docs-folder")) $("docs-folder").value = state.settings.documentsFolderSet || state.settings.documentsFolder || "";
   api("GET", "backups").then(function(r){
     $("ab-days").value=String(r.days);
     $("ab-download").checked=abDownloadOn(); $("ab-download").disabled=!r.days;
@@ -4900,6 +4912,12 @@ function sendPendingBackupMail(pending){
   api("POST", "backups/mail/pending").then(function(r){ if(r.sent) toast("Backup emailed"); })
     .catch(function(){}).then(function(){ sendPendingBackupMail.busy=false; });
 }
+$("docs-folder-save").addEventListener("click", function(){
+  var dir=$("docs-folder").value.trim();
+  api("PUT", "documents/folder", {folder:dir}).then(function(res){
+    return reload().then(function(){ $("docs-folder").value=res.folder; toast("Documents will be kept in "+res.folder); });
+  }).catch(function(e){ toast(e.message||"Could not save the folder", true); });
+});
 $("ab-days").addEventListener("change", function(){
   api("PUT", "backups/settings", {days:Number($("ab-days").value)}).then(function(){
     toast(Number($("ab-days").value) ? "Automatic backup saved" : "Automatic backups are off"); loadBackups();

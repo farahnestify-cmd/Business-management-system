@@ -64,6 +64,8 @@ class CompanySetting extends Model
             'offerNotes' => (string) $this->offer_notes,
             'coverNote' => (string) $this->cover_note,
             'autoBackupDays' => (int) $this->auto_backup_days,
+            'documentsFolder' => \App\Http\Controllers\Api\DocumentController::folder(),
+            'documentsFolderSet' => (string) $this->documents_folder,
             'warrantyMonths' => (int) ($this->warranty_months ?? 36),
             // Images are served by their own route; the version makes a new upload show at once.
             'logo' => $this->logo_data ? url('/api/brand/logo').'?v='.substr(md5($this->logo_data), 0, 10) : '',
