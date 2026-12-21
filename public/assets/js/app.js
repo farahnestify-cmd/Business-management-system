@@ -1817,6 +1817,16 @@ $("of-add").addEventListener("click", function(){
   renderComposer();
 });
 ["of-client","of-region","of-date"].forEach(function(id){ $(id).addEventListener("change", function(){
+  /* Not in the list yet: add the contact here, and the offer takes it. */
+  if(id==="of-client" && $("of-client").value==="__new"){
+    $("of-client").value=$("of-client").dataset.was||"";
+    editClient(null, function(newId){
+      renderComposer();
+      var c=clientById(newId); if(!c) return;
+      $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; applyClientDiscount(); renderComposer();
+    }, {region:$("of-region").value});
+    return;
+  }
   if(id==="of-client"){
     var c=clientById($("of-client").value);
     if(c && c.region) $("of-region").value=c.region;
@@ -1897,8 +1907,9 @@ function renderComposerIn(){
   var sel=$("of-client"), keep=sel.value;
   sel.innerHTML='<option value="">Choose a client</option>'+state.clients.map(function(c){
     return '<option value="'+c.id+'">'+esc(c.name)+' · '+esc(c.type)+'</option>';
-  }).join("");
-  if(keep) sel.value=keep;
+  }).join("")+(can("contacts",2) ? '<option value="__new">+ New contact…</option>' : '');
+  if(keep && keep!=="__new") sel.value=keep;
+  sel.dataset.was=sel.value;
 
   var ym=yymmOf(ctx.date);
   /* An edited quotation keeps its month and counter; only the region/type letters can change. */
@@ -3771,8 +3782,8 @@ function openContact(id){
     $("of-client").value=c.id; if(c.region) $("of-region").value=c.region; applyClientDiscount(); renderComposer();
   });
 }
-function editClient(c){
-  var isNew=!c; var d=c||{name:"", salutation:"", type:"End User", region:"West Bank", discountPct:0, phone:"", email:"", notes:"", tierId:""};
+function editClient(c, onAdded, preset){
+  var isNew=!c; var d=c||Object.assign({name:"", salutation:"", type:"End User", region:"West Bank", discountPct:0, phone:"", email:"", notes:"", tierId:""}, preset||{});
   var tiers=[{value:"",label:"None — priced by type"}].concat((state.tiers||[]).filter(function(t){ return t.active || t.id===d.tierId; })
     .map(function(t){ return {value:t.id, label:t.name+" · "+(t.basis==="Dealer"?"dealer":"end-user")+" prices"+(num(t.discountPct)>0?" − "+pct(t.discountPct,1):"")}; }));
   openForm((isNew?"Add":"Edit")+" contact", [
@@ -3792,7 +3803,7 @@ function editClient(c){
     if(!val("c-name")){ toast("Name is required", true); return false; }
     save("clients", isNew?null:c.id, {name:val("c-name"), salutation:val("c-sal")||null, type:val("c-type"), region:val("c-region"),
       tierId:val("c-tier")?Number(val("c-tier")):null, discountPct:valNum("c-disc")/100, phone:val("c-phone"), email:val("c-email"), notes:val("c-notes")},
-      function(){ toast("Contact saved"); });
+      function(res){ toast("Contact saved"); if(onAdded && res && res.id) onAdded(res.id); });
   }, isNew ? null : function(){ remove("clients", c.id, c.name); });
 }
 
