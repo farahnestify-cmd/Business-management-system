@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Support\History;
+use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,5 +27,18 @@ class AppServiceProvider extends ServiceProvider
         Event::listen('eloquent.created: *', fn ($event, $models) => History::note($models[0], 'created'));
         Event::listen('eloquent.updating: *', fn ($event, $models) => History::note($models[0], 'updating'));
         Event::listen('eloquent.deleting: *', fn ($event, $models) => History::note($models[0], 'deleting'));
+
+        // MariaDB 10.4 (XAMPP) crashes on some updates of rows from before an "instant"
+        // ADD COLUMN, so new columns are added by copying the table instead.
+        Event::listen(MigrationsStarted::class, function () {
+            try {
+                if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+                    && str_contains(strtolower((string) DB::selectOne('SELECT VERSION() AS v')->v), 'mariadb')) {
+                    DB::statement("SET SESSION alter_algorithm = 'COPY'");
+                }
+            } catch (\Throwable $e) {
+                // Not MariaDB, or a version without the setting: nothing to do.
+            }
+        });
     }
 }
