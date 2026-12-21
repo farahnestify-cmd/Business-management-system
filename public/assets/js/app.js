@@ -2318,6 +2318,44 @@ function prepareWhiteLogo(){
   img.src=src;
 }
 function docPage(inner, cls){ return '<div class="d-page'+(cls?" "+cls:"")+'">'+inner+'</div>'; }
+/* Where the items table sits in a document while its pages are worked out. */
+var DOC_ITEMS="\u0000ITEMS\u0000";
+/* Splits the item rows over A4 pages. build(first, rows, last) gives one page's inside; each page is
+   measured at print size (794 × 1123 px) and takes as many rows as fit, the last one the totals too. */
+function docPaginate(rows, build, cls){
+  var stage=document.createElement("div");
+  stage.id="doc"; stage.className="paged"; stage.style.cssText="position:fixed; left:-12000px; top:0; width:794px; visibility:hidden";
+  var live=$("doc"); if(live) live.id="doc-measuring";
+  document.body.appendChild(stage);
+  var fits=function(html){
+    stage.innerHTML=docPage(html, cls);
+    var pg=stage.firstChild;
+    return Math.max(pg.scrollHeight, pg.offsetHeight) <= 1124;
+  };
+  var pages=[], start=0;
+  try{
+    while(true){
+      var first=pages.length===0, rest=rows.slice(start);
+      if(fits(build(first, rest, true)) || (!rest.length)){ pages.push(build(first, rest, true)); break; }
+      /* As many rows as fit without the totals; at least one, so a page always moves on. */
+      var k=1;
+      while(k<rest.length && fits(build(first, rest.slice(0, k+1), false))) k++;
+      if(k===rest.length){
+        /* Every row fits, but not with the totals: the last rows go over with the totals,
+           so the totals never stand on a page alone. */
+        var m=rest.length-1;
+        if(m<1 || !fits(build(false, rest.slice(m), true))) m=rest.length;
+        pages.push(build(first, rest.slice(0, m), false));
+        pages.push(build(false, rest.slice(m), true)); break;
+      }
+      pages.push(build(first, rest.slice(0, k), false)); start+=k;
+    }
+  } finally {
+    document.body.removeChild(stage);
+    if(live) live.id="doc";
+  }
+  return pages;
+}
 function docBrandBar(s){
   /* The nestify wordmark (without the ®) at the top left of the inside pages. */
   return '<div class="d-bar"><img class="d-word-mark" src="'+BASE+'/assets/img/nestify-word.svg" alt="nestify">'+
@@ -2405,7 +2443,7 @@ function openDocIn(t, kind, updated){
     (isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
       : (isWarranty ? '<th class="c">Quantity</th><th class="c">Covered until</th>'
       : '<th class="c">Quantity</th><th class="c">Unit Price ('+esc(code)+')</th><th class="c">Amount ('+esc(code)+')</th>'))+'</tr>';
-  var rows=lines.map(function(li, i){
+  var rowList=lines.map(function(li, i){
     var pic = withPics ? '<td class="c pic">'+lineImages(li).map(function(u){ return '<img src="'+esc(u)+'" alt="">'; }).join("")+'</td>' : '';
     /* The warehouse needs the colour on the delivery note; the client's papers show the base's name. */
     var shown = li.name + (isNote && li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
@@ -2417,7 +2455,7 @@ function openDocIn(t, kind, updated){
     var oneCharge = li.kind==="service" && !li.serviceId;
     return '<tr>'+start+'<td class="c">'+(oneCharge ? '' : num(li.qty)+(li.unit ? ' '+esc(li.unit) : ''))+'</td>'+
       '<td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">'+docMoney(num(li.qty)*num(li.unitPrice))+'</td></tr>';
-  }).join("");
+  });
 
   var pays=normalizedPayments(t);
   var vat=num(t.vatPct)>0, disc=txDiscount(t)>0.004;
@@ -2459,7 +2497,7 @@ function openDocIn(t, kind, updated){
       '<div><div class="k">'+(kind==="Quotation"?"Valid until":"Reference")+'</div><div class="v">'+
         (kind==="Quotation" ? fmtDate(addDays(txDocDate(t), num(s.validityDays))) : esc(t.refNo))+'</div></div>'+
     '</div>')+
-    '<table class="d-items"><thead>'+title+head+'</thead><tbody>'+rows+'</tbody></table>'+
+    DOC_ITEMS+
     (isNote ? deliveryLogHtml(t, true) : '')+
     totals+
     ((kind==="Agreement" || kind==="Invoice") && (t.milestones||[]).length ?
@@ -2478,10 +2516,18 @@ function openDocIn(t, kind, updated){
       '<div class="d-sign"><div>Client signature</div><div>For '+esc(s.name||"nestify")+'</div></div>' : '')+
     '<div class="d-foot"><span>'+[s.phone,s.email,s.website].filter(Boolean).map(esc).join("  ·  ")+'</span><span>'+esc(s.address||"")+'</span></div>';
 
+  /* The items table, with the rows given; a page that carries no rows has no table. */
+  var itemsTable=function(list){ return list.length ? '<table class="d-items"><thead>'+title+head+'</thead><tbody>'+list.join("")+'</tbody></table>' : ''; };
+  var sheetParts=sheet.split(DOC_ITEMS), sheetTop=sheetParts[0], sheetAfter=sheetParts[1];
+
   /* Full quotation: cover, opening page, the offer, back page. Every other document is one sheet. */
   var brand = docState.style==="brand" && kind==="Quotation";
   if(!brand){
-    $("doc").innerHTML = docPage(sheet);
+    /* A long list runs onto more sheets: the heading on the first, the table header on each, the totals on the last. */
+    var plain=docPaginate(rowList, function(first, list, last){
+      return (first ? sheetTop : '<div class="d-cont">'+esc(kind)+' '+esc(refMap[kind])+' · continued</div>')+itemsTable(list)+(last ? sheetAfter : '');
+    }, "");
+    $("doc").innerHTML = plain.map(function(h){ return docPage(h); }).join("");
   } else {
     var bullets=curWording(t, String(s.offerNotes||"")).split("\n").map(function(x){ return x.trim(); }).filter(Boolean);
     /* The first and last pages carry the registered nestify wordmark, at the size the name had there. */
@@ -2502,8 +2548,14 @@ function openDocIn(t, kind, updated){
         '<div class="d-opening-pic"><img src="'+esc(s.hero || (BASE+"/assets/img/opening.png"))+'" alt=""></div>'+
       '</div>'+docFootBar(s, 2, 4);
     var back = '<div class="d-back">'+logoOrName(true)+'<div class="d-back-tag">'+esc(s.tagline||"")+'</div></div>';
-    $("doc").innerHTML = docPage(cover, "d-page-full") + docPage(notes, "d-page-bar") +
-      docPage(docBrandBar(s)+'<div class="d-body">'+sheet+'</div>'+docFootBar(s, 3, 4), "d-page-bar") + docPage(back, "d-page-full");
+    /* The offer runs onto as many pages as its items need, each with the same header and footer. */
+    var offerPages=docPaginate(rowList, function(first, list, last){
+      return docBrandBar(s)+'<div class="d-body">'+(first ? sheetTop : '')+itemsTable(list)+(last ? sheetAfter : '')+'</div>'+docFootBar(s, "{P}", "{N}");
+    }, "d-page-bar");
+    var of=offerPages.length+3;
+    $("doc").innerHTML = docPage(cover, "d-page-full") + docPage(notes.replace("Page 2 of 4", "Page 2 of "+of), "d-page-bar") +
+      offerPages.map(function(h, i){ return docPage(h.replace("Page {P} of {N}", "Page "+(i+3)+" of "+of), "d-page-bar"); }).join("") +
+      docPage(back, "d-page-full");
   }
 
   $("doc-title").textContent = (updated ? "Updated quotation" : kind) + " · " + refMap[kind];

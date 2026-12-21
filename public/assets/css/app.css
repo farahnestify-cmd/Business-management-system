@@ -383,6 +383,7 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-word-mark{width:68px; height:auto; display:block}
 #doc .d-logo-big{height:30px; width:auto; object-fit:contain; display:block; margin-bottom:6px}
 #doc .d-bar-r{font-size:12px; letter-spacing:.01em; color:#8E8F91}
+#doc .d-cont{font-size:11px; color:#8E8F91; letter-spacing:.04em; margin-bottom:12px}
 #doc .d-footbar{display:flex; justify-content:space-between; padding:14px 48px 20px; border-top:1px solid #E6E6E6; font-size:10.5px; color:#8E8F91; letter-spacing:.04em}
 #doc .d-cover{height:100%; min-height:520px; background:#FFFFFF; color:#1E1F20;
   display:flex; flex-direction:column; justify-content:space-between; padding:150px 46px 70px; box-sizing:border-box}
@@ -438,7 +439,7 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc table.d-items tr.d-ttl th{background:#E4E4E4; text-align:center; font-size:14px; font-weight:500; padding:10px 8px; border-bottom:1px solid #CFCFCF}
 #doc table.d-items td:nth-child(2){font-weight:500}
 #doc table.d-items td.pic{padding:4px 6px}
-#doc table.d-items td.pic img{max-height:30px; max-width:80px; object-fit:contain; display:inline-block; vertical-align:middle}
+#doc table.d-items td.pic img{height:30px; width:auto; max-width:80px; object-fit:contain; display:inline-block; vertical-align:middle}
 #doc table.d-items tr.opt td{font-style:italic; color:#6C6D6F}
 #doc table.d-tot2{width:62%; margin:0 0 0 auto; font-size:12px; border:none}
 #doc table.d-tot2 td{padding:9px 10px; border-bottom:1px solid #DCDCDC; font-weight:500}
