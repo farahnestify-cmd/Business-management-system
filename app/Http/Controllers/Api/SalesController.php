@@ -486,6 +486,20 @@ class SalesController extends Controller
                 return $stock[$key];
             };
 
+            // Optionally only some lines, and how many of each: [{lineId, qty}] (the rest keeps waiting).
+            $only = null;
+            if (is_array(request()->input('deliverLines'))) {
+                $only = [];
+                foreach (request()->input('deliverLines') as $row) {
+                    if (isset($row['lineId'], $row['qty']) && (int) $row['qty'] > 0) {
+                        $only[(int) $row['lineId']] = (int) $row['qty'];
+                    }
+                }
+                if (! $only) {
+                    throw ValidationException::withMessages(['deliverLines' => 'Choose at least one item to deliver.']);
+                }
+            }
+
             $handed = [];
             $waiting = [];
             $round = [];
@@ -493,6 +507,14 @@ class SalesController extends Controller
                 $left = $li->remaining();
                 if ($left === 0) {
                     continue;
+                }
+                if ($only !== null) {
+                    if (! isset($only[$li->id])) {
+                        $waiting[] = ['name' => $li->name, 'qty' => $left];
+
+                        continue;
+                    }
+                    $want = min($left, $only[$li->id]);
                 }
                 if ($li->needsColour()) {
                     $waiting[] = ['name' => $li->name.' (choose the cover colours first)', 'qty' => $left];
@@ -505,7 +527,7 @@ class SalesController extends Controller
                 // The covers do not go out with the bases: they are printed for the client and
                 // handed over through the print list (they leave the shelf when printed).
                 $limits = array_map(fn ($m) => max(0, $m->stock_on_hand), $bases);
-                $take = $limits ? min($left, ...$limits) : 0;
+                $take = $limits ? min($only !== null ? $want : $left, ...$limits) : 0;
 
                 if ($take > 0) {
                     foreach ($bases as $m) {

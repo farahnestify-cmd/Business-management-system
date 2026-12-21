@@ -335,6 +335,51 @@ function deliverReady(t, done){
     if(done) done(res);
   });
 }
+/* What a delivery would hand over, to check and adjust before it goes out. */
+function deliverPreview(t){
+  var plan=deliveryPlan(t);
+  if(!plan.now.length){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }
+  var rows=plan.now.map(function(r){ return {li:r.li, name:r.name, max:r.qty, qty:r.qty, on:true}; });
+  function draw(){
+    var any=rows.some(function(r){ return r.on && num(r.qty)>0; });
+    $("dp-box").innerHTML='<div class="mrow" style="grid-template-columns:1fr 90px 70px 36px; margin-bottom:4px"><span class="tiny muted">Item</span><span class="tiny muted">Deliver</span><span class="tiny muted">Ready</span><span></span></div>'+
+      rows.map(function(r, i){
+        return '<div class="mrow" style="grid-template-columns:1fr 90px 70px 36px; margin-bottom:6px'+(r.on?'':'; opacity:.45')+'" data-i="'+i+'">'+
+          '<span>'+esc(r.name)+'</span>'+
+          '<input data-f="qty" type="number" min="0" max="'+r.max+'" step="1" class="mono" value="'+(r.on?num(r.qty):0)+'"'+(r.on?'':' disabled')+'>'+
+          '<span class="tiny muted mono">'+r.max+'</span>'+
+          (r.on ? '<button class="btn quiet sm" type="button" data-f="off" aria-label="Do not deliver this" title="Not now">×</button>'
+                : '<button class="btn quiet sm" type="button" data-f="on" aria-label="Deliver this" title="Put back">↺</button>')+'</div>';
+      }).join("")+
+      (plan.later.length ? '<p class="tiny" style="color:var(--warn); margin:8px 0 0">Not in stock, keeps waiting: '+esc(listQty(plan.later))+'</p>' : '')+
+      (any ? '' : '<p class="tiny" style="color:var(--warn); margin:8px 0 0">Nothing chosen to deliver.</p>');
+    $("dp-box").querySelectorAll(".mrow[data-i]").forEach(function(row){
+      var r=rows[Number(row.dataset.i)];
+      row.querySelectorAll("[data-f]").forEach(function(el){
+        var f=el.dataset.f;
+        if(f==="off"){ el.addEventListener("click", function(){ r.on=false; draw(); }); return; }
+        if(f==="on"){ el.addEventListener("click", function(){ r.on=true; if(!num(r.qty)) r.qty=r.max; draw(); }); return; }
+        el.addEventListener("input", function(){ r.qty=Math.max(0, Math.min(r.max, Math.round(num(el.value)))); });
+      });
+    });
+  }
+  openForm("Deliver — "+t.refNo, [
+    {html:'<div id="dp-box"></div>'},
+    {note:"Lower a quantity or take an item off with ×: whatever is not delivered now stays on the To deliver list. Covers are not taken with the bases; they go through the print list."}
+  ], function(){
+    var lines=rows.filter(function(r){ return r.on && num(r.qty)>0; }).map(function(r){ return {lineId:Number(r.li.id), qty:Math.min(r.max, num(r.qty))}; });
+    if(!lines.length){ toast("Choose at least one item to deliver", true); return false; }
+    send("POST", "transactions/"+t.id+"/deliver", {deliverLines:lines}, function(res){
+      closeForm(); closeDrawer();
+      var fresh=byId(state.transactions, t.id)||t, covers=coversPendingText(fresh);
+      toast((res && res.complete ? t.refNo+" is fully delivered" : t.refNo+" delivered — still to come: "+listQty((res&&res.waiting)||[]))+
+        (covers ? ". Covers: "+covers : ""), false, res && res.undo);
+    });
+    return false;
+  });
+  $("form-save").textContent="Deliver";
+  draw();
+}
 /* Invoiced deals with something on the shelf ready to hand over. */
 function readyToDeliver(){
   return state.transactions.filter(function(t){ return t.status==="Invoiced" && isLive(t); })
@@ -1510,8 +1555,8 @@ function cancelDeal(t){
 function advance(t, next){
   if(next==="Cancelled") return cancelDeal(t);
   if(next==="Delivered"){
-    /* Hands over what is on the shelf; anything short waits on the To deliver list. */
-    deliverReady(t, function(){ closeDrawer(); });
+    /* First shows what would go out: quantities can be lowered and items taken off. */
+    deliverPreview(t);
     return;
   }
   if(next==="Agreement"){
