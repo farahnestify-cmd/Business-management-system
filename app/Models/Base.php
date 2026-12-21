@@ -8,6 +8,19 @@ class Base extends StockItem
 
     protected $casts = ['type_images' => 'array'];
 
+    /** The base's frame size (120, 147…), read from its line or name among the covers' sizes. */
+    public static function sizeOf(self $base, array $sizes): ?string
+    {
+        $text = ' '.$base->line.' '.$base->name.' ';
+        foreach ($sizes as $size) {
+            if ($size !== '' && preg_match('/(?<![0-9])'.preg_quote((string) $size, '/').'(?![0-9])/', $text)) {
+                return (string) $size;
+            }
+        }
+
+        return null;
+    }
+
     public function toApi(): array
     {
         // Pictures per cover type, as addresses the browser can load: {"Q": [url, …]}.

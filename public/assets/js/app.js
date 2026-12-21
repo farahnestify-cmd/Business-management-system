@@ -159,6 +159,16 @@ function lineStandard(line, ctx){
   }
   return standardUnitPrice(productById(line.productId), ctx.clientType, ctx.region, ctx.service);
 }
+/* Frame sizes (120, 147…): a cover fits the bases of its size; either one without a size fits all. */
+function coverSizes(){ var seen={}; (state.covers||[]).forEach(function(c){ if(c.size) seen[c.size]=1; }); return Object.keys(seen).sort(); }
+function baseSizeOf(b){
+  if(!b) return "";
+  var text=" "+(b.line||"")+" "+(b.name||"")+" ", sizes=coverSizes();
+  for(var i=0;i<sizes.length;i++){ if(new RegExp("(^|[^0-9])"+sizes[i].replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"([^0-9]|$)").test(text)) return sizes[i]; }
+  return "";
+}
+function coverFits(c, b){ var bs=baseSizeOf(b); return !c.size || !bs || c.size===bs; }
+function coverLabel(c){ return c.name+(c.size ? " · "+c.size : ""); }
 function lineCost(line){
   if(line.kind==="service") return 0; /* labour: no stock, no cost of goods */
   if(line.kind==="combo"){
@@ -1599,7 +1609,7 @@ function coloursForm(t){
     var li=byId(lines, id), total=sum(picks[id], function(r){ return num(r.qty); }), el=$("cl-box").querySelector('[data-sum="'+id+'"]');
     if(el){ el.textContent=total+" of "+num(li.qty)+" chosen"; el.style.color = total===num(li.qty) ? "var(--good)" : "var(--warn)"; }
   }
-  function coversFor(li){ return state.covers.filter(function(c){ return !li.coverType || !c.line || c.line===li.coverType; }); }
+  function coversFor(li){ var b=baseById(li.baseId); return state.covers.filter(function(c){ return (!li.coverType || !c.line || c.line===li.coverType) && coverFits(c, b); }); }
   function draw(){
     $("cl-box").innerHTML = lines.map(function(li){
       var rows=picks[li.id], total=sum(rows, function(r){ return num(r.qty); }), ok=total===num(li.qty);
@@ -1611,7 +1621,7 @@ function coloursForm(t){
           var cv=coverById(r.coverId);
           return '<div class="mrow mrow-c" data-l="'+li.id+'" data-k="'+k+'">'+
             '<select data-f="coverId"><option value="">Colour…</option>'+coversFor(li).map(function(c){
-              return '<option value="'+c.id+'"'+(c.id===r.coverId?" selected":"")+'>'+esc(c.name)+' · '+availableOf("cover",c)+' available</option>'; }).join("")+'</select>'+
+              return '<option value="'+c.id+'"'+(c.id===r.coverId?" selected":"")+'>'+esc(coverLabel(c))+' · '+availableOf("cover",c)+' available</option>'; }).join("")+'</select>'+
             '<input data-f="qty" type="number" min="1" step="1" class="mono" value="'+num(r.qty)+'">'+
             '<button class="btn quiet sm" type="button" data-f="rm"'+(rows.length===1?" disabled":"")+' aria-label="Remove colour">×</button></div>'+
             (cv && num(r.qty)>availableOf("cover",cv) ? '<div class="tiny" style="color:var(--warn); margin:-2px 0 6px">only '+availableOf("cover",cv)+' '+esc(cv.name)+' available — the rest waits for stock</div>' : '');
@@ -1743,7 +1753,7 @@ function extraItemForm(t){
     $("x-rows").innerHTML = '<div class="mrow mrow-x mrow-head"><span>Item</span><span>Cover (for a base)</span><span>Qty</span><span>Unit price ('+esc(txCur(t))+')</span><span></span></div>'+
       rows.map(function(r, i){
         var isBase=r.item.indexOf("b:")===0, b=isBase ? baseById(r.item.slice(2)) : null;
-        var covers=isBase ? state.covers.filter(function(cv){ return !b || !b.line || !cv.line || cv.line===b.line; }) : [];
+        var covers=isBase ? state.covers.filter(function(cv){ return (!b || !b.line || !cv.line || cv.line===b.line || !coverTypeByCode(b.line)) && coverFits(cv, b); }) : [];
         return '<div class="mrow mrow-x" data-i="'+i+'">'+
           '<select data-f="item"><option value="">Choose…</option>'+
             (state.products.length ? '<optgroup label="Products">'+state.products.map(function(p){
@@ -2079,7 +2089,7 @@ function renderComposerIn(){
             return '<option value="'+esc(ct.code)+'"'+(ct.code===(ln.coverType || (coverById(ln.coverId)||{}).line)?" selected":"")+'>'+esc(ct.code)+(ct.name && ct.name!==ct.code ? ' — '+esc(ct.name) : '')+'</option>'; }).join("")+'</select>'+
           (state.offer.mode==="order"
             /* Sold and delivered now, so the colour is chosen here. */
-            ? '<select data-f="colour" style="margin-top:6px"><option value="">Colour…</option>'+state.covers.filter(function(cv){ return cv.line===ln.coverType; }).map(function(cv){
+            ? '<select data-f="colour" style="margin-top:6px"><option value="">Colour…</option>'+state.covers.filter(function(cv){ return cv.line===ln.coverType && coverFits(cv, baseById(ln.baseId)); }).map(function(cv){
                 return '<option value="'+cv.id+'"'+(cv.id===String(ln.coverId)?" selected":"")+'>'+esc(cv.name)+' · '+num(cv.stockOnHand)+' in stock</option>'; }).join("")+'</select>'
             : '<div class="tiny faint" style="margin-top:4px">'+(coverById(ln.coverId) ? 'colour: '+esc(coverById(ln.coverId).name) : 'not shown to the client · colours after approval')+'</div>') : '')+
       '</div>'+
@@ -2901,7 +2911,7 @@ function editCoverType(ct){
   }, isNew ? null : function(){ remove("cover_types", ct.id, ct.code); });
 }
 /* ---------- Search and filters on the stock tables ---------- */
-var invF={products:{q:"",g:"",s:""}, bases:{q:"",g:"",s:""}, covers:{q:"",g:"",s:""}, ctypes:{q:"",g:"",s:""}};
+var invF={products:{q:"",g:"",s:""}, bases:{q:"",g:"",s:""}, covers:{q:"",g:"",s:"",z:""}, ctypes:{q:"",g:"",s:""}};
 function matchesQ(q, parts){
   q=String(q||"").trim().toLowerCase(); if(!q) return true;
   var hay=parts.filter(Boolean).join(" ").toLowerCase();
@@ -3050,7 +3060,7 @@ function renderInventory(){
   var fP=invF.products, fB=invF.bases, fC=invF.covers;
   var products=state.products.filter(function(p){ return matchesQ(fP.q,[p.name,p.category]) && (!fP.g || p.category===fP.g) && stockMatch(fP.s,"product",p); });
   var bases=state.bases.filter(function(b){ return matchesQ(fB.q,[b.name,b.line]) && (!fB.g || b.line===fB.g) && stockMatch(fB.s,"base",b); });
-  var covers=state.covers.filter(function(c){ return matchesQ(fC.q,[c.name,c.line,c.color,c.finish]) && (!fC.g || c.line===fC.g) && stockMatch(fC.s,"cover",c); });
+  var covers=state.covers.filter(function(c){ return matchesQ(fC.q,[c.name,c.line,c.color,c.finish,c.size]) && (!fC.g || c.line===fC.g) && (!fC.z || (c.size||"")===fC.z) && stockMatch(fC.s,"cover",c); });
   filterCount("products", products.length, state.products.length);
   filterCount("bases", bases.length, state.bases.length);
   filterCount("covers", covers.length, state.covers.length);
@@ -3084,11 +3094,14 @@ function renderInventory(){
   $("inv-covers").innerHTML = covers.length ? pageOf("covers", covers).map(function(c){
     return '<tr class="clickable" data-edit="cover:'+c.id+'">'+
       '<td class="strong">'+dragHandle()+esc(c.name)+(c.design ? '<div class="tiny faint" style="font-weight:400">printed · '+esc(c.design)+'</div>' : '')+'</td><td class="tiny muted">'+esc(c.line||"")+'</td>'+
+      '<td class="tiny muted">'+(c.size ? esc(c.size) : '<span class="faint">any</span>')+'</td>'+
       '<td class="tiny muted">'+esc(c.finish||"")+'</td>'+
       '<td class="num c-cost">'+(itemCost(c)>0?money(itemCost(c)):'<span class="faint">—</span>')+'</td>'+
       '<td class="num">'+num(c.stockOnHand)+'</td><td class="num">'+reservedFor("cover",c.id)+'</td>'+
       '<td class="num strong">'+availCell("cover",c)+'</td><td>'+stockPill("cover",c)+'</td></tr>';
-  }).join("") : emptyRow(8, state.covers.length ? "Nothing matches the search." : "No covers yet.");
+  }).join("") : emptyRow(9, state.covers.length ? "Nothing matches the search." : "No covers yet.");
+  var zSel=document.querySelector('select[data-ff="covers"][data-k="z"]');
+  if(zSel){ var zs=coverSizes(); zSel.innerHTML='<option value="">All sizes</option>'+zs.map(function(z){ return '<option>'+esc(z)+'</option>'; }).join(""); zSel.value=fC.z||""; zSel.hidden=!zs.length; }
   if(!products.length) pageOf("products", []);
   if(!bases.length) pageOf("bases", []);
   if(!covers.length) pageOf("covers", []);
@@ -3215,7 +3228,9 @@ function editStock(kind, item){
         : {id:"f-line", label:"Cover type", value:d.line, placeholder:"Q"}]});
     groups.push({fields:[
       {id:"f-color", label:"Colour", value:d.color},
-      {id:"f-finish", label:"Finish", type:"select", options:["Glossy","Matte"], value:d.finish}]});
+      {id:"f-finish", label:"Finish", type:"select", options:["Glossy","Matte"], value:d.finish},
+      {id:"f-size", label:"Size (the bases it fits)", type:"select", value:d.size||"",
+       options:[{value:"", label:"Any size"}].concat(["120","147"].concat(coverSizes()).filter(function(v, i, a){ return a.indexOf(v)===i; }).sort().map(function(z){ return {value:z, label:z}; }))}]});
     groups.push({fields:[{id:"f-design", label:"Printed design — leave empty for a blank cover", value:d.design||"", placeholder:"e.g. 2 gang · light, light"}]});
     groups.push({note:"The price a cover adds comes from its type (Inventory → Cover types), taken when Q or S is chosen in the offer."});
   } else {
@@ -3302,7 +3317,7 @@ function editStock(kind, item){
     };
 
     if(kind==="cover"){
-      data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish"); data.design=val("f-design")||null;
+      data.line=val("f-line"); data.color=val("f-color"); data.finish=val("f-finish"); data.design=val("f-design")||null; data.size=val("f-size")||null;
     } else {
       if(kind==="base") data.line=val("f-line"); else data.category=val("f-category");
       data.dealerPriceWB=valNum("f-dwb"); data.endUserPriceWB=valNum("f-ewb");
@@ -4115,7 +4130,7 @@ function pjMove(ids, action, extra, msg, done){
 function printJobForm(j){
   if(!j) return;
   var t=byId(state.transactions, j.transactionId), blank=coverById(j.coverId);
-  var ready=state.covers.filter(function(c){ return c.design && (!blank || c.line===blank.line); });
+  var ready=state.covers.filter(function(c){ return c.design && (!blank || (c.line===blank.line && (!blank.size || !c.size || c.size===blank.size))); });
   var groups=[
     {html:'<p class="tiny" style="margin:0">'+esc((t ? rootRefOf(t)+" · "+(t.clientName||"") : ""))+' · '+esc(j.itemName)+' · '+esc(pjCover(j))+' · '+pjPill(j)+
       (j.reprintReason ? '<br><span class="muted">Reprint: '+esc(j.reprintReason)+'</span>' : '')+'</p>'},

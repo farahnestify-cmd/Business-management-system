@@ -724,6 +724,9 @@ class SalesController extends Controller
                     if (! $cover || ($li->cover_type && $cover->line && $cover->line !== $li->cover_type)) {
                         throw ValidationException::withMessages(["lines.$i" => 'Choose '.($li->cover_type ?: '').' covers for '.$li->name.'.']);
                     }
+                    if (! $cover->fits($base)) {
+                        throw ValidationException::withMessages(["lines.$i" => $cover->name.' ('.$cover->size.') does not fit '.$li->name.'.']);
+                    }
                     $target = $k === 0 ? $li : $li->replicate();
                     $target->cover_id = $cover->id;
                     $target->qty = $c['qty'];
@@ -889,6 +892,9 @@ class SalesController extends Controller
                 }
                 if ($cover && $type && $cover->line && $cover->line !== $type) {
                     throw ValidationException::withMessages(["lines.$i" => $cover->name.' is not a '.$type.' cover.']);
+                }
+                if ($cover && ! $cover->fits($base)) {
+                    throw ValidationException::withMessages(["lines.$i" => $cover->name.' ('.$cover->size.') does not fit '.$base->name.'.']);
                 }
                 if (! $cover && ! CoverType::where('code', $type)->exists()) {
                     throw ValidationException::withMessages(["lines.$i" => 'Cover type '.$type.' is not in the list.']);

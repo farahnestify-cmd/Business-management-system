@@ -187,9 +187,9 @@
               <div><h2>Covers</h2><p class="sub">Colour and finish faceplates, counted separately from the bases they clip onto.</p></div>
               <button class="btn sm" type="button" data-add="cover" data-need="inventory:2">Add cover</button>
             </div>
-            <div class="tbl-tools"><input type="search" data-ff="covers" data-k="q" placeholder="Search covers…" autocomplete="off"><select data-ff="covers" data-k="g" aria-label="Type"></select><select data-ff="covers" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="covers"></span></div>
+            <div class="tbl-tools"><input type="search" data-ff="covers" data-k="q" placeholder="Search covers…" autocomplete="off"><select data-ff="covers" data-k="g" aria-label="Type"></select><select data-ff="covers" data-k="z" aria-label="Size" hidden></select><select data-ff="covers" data-k="s" aria-label="Stock"><option value="">Any stock level</option><option value="low">Below reorder point</option><option value="out">Out of stock</option></select><span class="tiny faint" data-fcount="covers"></span></div>
             <div class="panel"><div class="table-wrap"><table>
-              <thead><tr><th>Cover</th><th>Type</th><th>Finish</th><th class="num c-cost">Cost</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th>Status</th></tr></thead>
+              <thead><tr><th>Cover</th><th>Type</th><th>Size</th><th>Finish</th><th class="num c-cost">Cost</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th>Status</th></tr></thead>
               <tbody id="inv-covers"></tbody>
             </table></div></div>
             <div class="pager" data-pager="covers" hidden></div>
