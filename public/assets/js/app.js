@@ -5020,15 +5020,6 @@ wireSegmented("cheque-filter", function(v){ chequeF=v; renderCheques(); });
    21. MONEY
    ============================================================ */
 function renderMoney(){
-  var mk=thisMonth(), pl=plForMonth(mk);
-  var ytd=monthKeys(12).map(plForMonth);
-  $("money-figs").innerHTML =
-    figure("Collected in "+monthShort(mk), money0(pl.collected)) +
-    figure("Spent in "+monthShort(mk), money0(pl.expenses+pl.payroll)) +
-    figure("Net this month", money0(pl.net)) +
-    figure("Net last 12 months", money0(sum(ytd,function(m){ return m.net; }))) +
-    figure("Outstanding from clients", money0(outstandingTotal())) +
-    figure("Stock at cost", money0(stockValue()));
   if(state.tab.money==="pl"){ renderNetChart(); renderCostSplit(); renderPL(); }
   if(state.tab.money==="expenses") renderExpenses();
   if(state.tab.money==="ledger") renderLedger();

@@ -61,7 +61,7 @@
       <h1 id="view-title">Today</h1>
       <div id="search-wrap">
         <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
-        <input id="search" type="text" placeholder="Search anything  ⌘K" autocomplete="off">
+        <input id="search" type="search" name="nestify-find" placeholder="Search anything  ⌘K" autocomplete="off" data-lpignore="true">
       </div>
       <button class="btn quiet hist" id="hist-undo" type="button" aria-label="Undo" title="Nothing to undo" disabled>
         <svg viewBox="0 0 20 20"><path d="M7.5 5L3.5 9l4 4"/><path d="M4 9h8a4.5 4.5 0 010 9h-2"/></svg>
@@ -388,7 +388,6 @@
 
       <!-- ============ MONEY ============ -->
       <section class="view" id="view-money" hidden>
-        <div class="figures" id="money-figs"></div>
         <div class="segmented" id="money-tabs">
           <button type="button" data-t="pl" aria-pressed="true">Profit &amp; loss</button>
           <button type="button" data-t="expenses">Expenses</button>
