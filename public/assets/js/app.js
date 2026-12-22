@@ -611,7 +611,7 @@ function api(method, path, body){
 function reload(){
   if(loading) return loading;
   loading = api("GET", "bootstrap").then(function(d){
-    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories","serviceRequests","printJobs"].forEach(function(k){
+    ["clients","products","bases","covers","transactions","expenses","employees","payroll","suppliers","orders","users","deliveries","trash","services","sets","tiers","currencies","coverTypes","projects","categories","serviceRequests","printJobs","advances"].forEach(function(k){
       state[k] = d[k] || [];
     });
     state.user = d.user;
@@ -869,6 +869,7 @@ wireSegmented("money-tabs", function(v){
   $("money-pane-expenses").hidden = v!=="expenses";
   $("money-pane-ledger").hidden = v!=="ledger";
   $("money-pane-cheques").hidden = v!=="cheques";
+  $("money-pane-payments").hidden = v!=="payments";
   renderMoney();
 });
 
@@ -1473,6 +1474,11 @@ function openTxIn(id){
           '<td class="num">'+money(m.amount)+'</td>'+
           '<td style="text-align:right">'+(!m.paid && live ? '<button class="btn sm" type="button" data-ms="'+m.id+'">Record</button>' : '')+'</td></tr>';
       }).join("")+'</tbody></table></div></div></div>' : '')+
+    (owed>0.004 && t.status!=="Cancelled" && can("sales",2) && openAdvances(t.clientId).length ?
+      '<div class="section" id="tx-adv" style="padding:10px 12px; border:1px solid var(--champagne); border-radius:8px">'+
+      '<strong>The client already paid '+money(sum(openAdvances(t.clientId),function(a){ return a.amount; }),2)+' in advance</strong>'+
+      openAdvances(t.clientId).map(function(a){ return '<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:6px"><span class="tiny">'+esc(advanceLabel(a))+'</span>'+
+        '<button class="btn sm" style="white-space:nowrap; flex:none" type="button" data-adv-on="'+a.id+'">Put on this deal</button></div>'; }).join("")+'</div>' : '')+
     '<div class="section"><p class="eyebrow">Payments</p><div class="panel"><div class="table-wrap"><table><tbody>'+
       (pays.length ? pays.map(function(p){
         var bounced=p.chequeStatus==="bounced";
@@ -1589,6 +1595,9 @@ function openTxIn(id){
     send("POST", "transactions/"+t.id+"/payments", Object.assign({amount:amt, method:val("tx-meth"), date:todayISO()}, chequeInputs("tx")),
       function(){ closeDrawer(); }, "Payment recorded");
   });
+  $("drawer-body").querySelectorAll("[data-adv-on]").forEach(function(b){ b.addEventListener("click", function(){
+    send("POST", "advances/"+b.dataset.advOn+"/apply", {transactionId:t.id}, function(){ openTx(t.id); }, "Payment put on "+t.refNo);
+  }); });
   if($("tx-meth")) $("tx-meth").addEventListener("change", function(){ $("tx-cheque").hidden = val("tx-meth")!=="Cheque"; });
   $("drawer-body").querySelectorAll("[data-cheque]").forEach(function(r){
     r.addEventListener("click", function(e){ if(e.target.closest("[data-delpay]")) return; chequeForm(byId(t.payments, r.dataset.cheque), t); });
@@ -2295,6 +2304,23 @@ $("of-full").addEventListener("click", function(){ setComposerFull(!$("composer"
 try{ if(localStorage.getItem("nestify.composerFull")) setComposerFull(true); }catch(e){}
 
 /* Redrawing the offer must not take the cursor out of the box being typed in. */
+/* The client paid before the deal was written: offer to put it on this one. */
+function renderOfferAdvances(){
+  var box=$("of-advances"), ctx=offerCtx();
+  var list = ctx.client && !state.offer.editId && !state.offer.reviseOf ? openAdvances(ctx.client.id) : [];
+  state.offer.advances=(state.offer.advances||[]).filter(function(id){ return list.some(function(a){ return String(a.id)===String(id); }); });
+  box.hidden=!list.length;
+  if(!list.length){ box.innerHTML=""; return; }
+  box.innerHTML='<div class="note-box" style="margin:0 0 12px; padding:10px 12px; border:1px solid var(--champagne); border-radius:8px">'+
+    '<strong>'+esc(ctx.client.name)+' already paid '+money(sum(list,function(a){ return a.amount; }),2)+' in advance.</strong>'+
+    '<div class="tiny muted" style="margin:2px 0 6px">Tick what to put on this '+(state.offer.mode==="order" ? "sales order" : "offer")+' — it is recorded as paid.</div>'+
+    list.map(function(a){ return '<label style="display:flex; gap:8px; align-items:center; margin:3px 0"><input type="checkbox" data-adv="'+a.id+'"'+
+      (state.offer.advances.indexOf(String(a.id))>=0?' checked':'')+'> <span style="text-transform:none; letter-spacing:0; font-size:13px; color:var(--ink)">'+esc(advanceLabel(a))+'</span></label>'; }).join("")+'</div>';
+  box.querySelectorAll("[data-adv]").forEach(function(c){ c.addEventListener("change", function(){
+    var id=String(c.dataset.adv), l=state.offer.advances;
+    state.offer.advances = c.checked ? l.concat([id]) : l.filter(function(x){ return x!==id; });
+  }); });
+}
 function renderComposer(){
   var a=document.activeElement, spot=null;
   if(a && $("composer").contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){
@@ -2303,6 +2329,7 @@ function renderComposer(){
     spot={id:a.id, i:row ? row.dataset.i : null, f:a.dataset.f, value:a.value, typed:a.tagName!=="SELECT", start:caret, end:caret===null ? null : a.selectionEnd};
   }
   var out=withCur(state.offer.currency, renderComposerIn);
+  renderOfferAdvances();
   if(spot){
     var el = spot.id ? $(spot.id) : (spot.i!==null && spot.f ? $("of-lines").querySelector('.li[data-i="'+spot.i+'"] [data-f="'+spot.f+'"]') : null);
     if(el && el!==document.activeElement){
@@ -2604,6 +2631,7 @@ $("of-save").addEventListener("click", function(){
     currency:ctx.currency, fxRate:ctx.rate, discountPct:ctx.discount,
     milestones:(state.offer.milestones||[]).filter(function(m){ return num(m.amount)>0; })
       .map(function(m){ return {label:m.label, amount:num(m.amount), dueDate:m.dueDate||null}; }),
+    applyAdvances:(editId || rev) ? [] : (state.offer.advances||[]).map(Number),
     lines:done.map(function(l){
       var base={kind:l.kind, qty:num(l.qty), standardPrice:Math.round(offerStandard(l,ctx)*100)/100, unitPrice:num(l.unitPrice)};
       if(l.kind==="service"){ base.serviceId=l.serviceId||null; base.name=(l.name||"").trim(); base.unit=l.unit||""; }
@@ -4962,7 +4990,113 @@ function renderMoney(){
   if(state.tab.money==="expenses") renderExpenses();
   if(state.tab.money==="ledger") renderLedger();
   if(state.tab.money==="cheques") renderCheques();
+  if(state.tab.money==="payments") renderClientPayments();
 }
+
+/* ---------- Client payments: onto a deal, or kept on the client's account ---------- */
+function dealKindName(t){ return t.kind==="order" ? "Sales order" : (t.status==="Quotation" ? "Price offer" : t.status); }
+function openAdvances(clientId){ return (state.advances||[]).filter(function(a){ return !a.transactionId && (clientId==null || String(a.clientId)===String(clientId)); }); }
+function advanceLabel(a){
+  return money(a.amount,2)+" · "+(a.method||"")+(a.purpose ? " · for the "+a.purpose.toLowerCase() : "")+" · "+fmtDate(a.date)+(a.note ? " — "+a.note : "");
+}
+function renderClientPayments(){
+  var mayEdit=can("money",2);
+  var adv=(state.advances||[]).slice();
+  $("adv-body").innerHTML = adv.length ? adv.map(function(a){
+    var c=clientById(a.clientId)||{}, t=a.transactionId ? byId(state.transactions, a.transactionId) : null;
+    var cq = a.method==="Cheque" && (a.chequeNo||a.chequeBank) ? '<div class="tiny faint">'+esc([a.chequeNo ? "No. "+a.chequeNo : "", a.chequeBank||"", a.chequeDue ? "due "+fmtDate(a.chequeDue) : ""].filter(Boolean).join(" · "))+'</div>' : '';
+    return '<tr><td>'+fmtDate(a.date)+'</td><td>'+esc(c.name||"—")+'</td><td>'+esc(a.purpose||"—")+'</td><td>'+esc(a.method)+cq+'</td><td>'+esc(a.note||"")+'</td>'+
+      '<td class="num mono">'+money(a.amount,2)+'</td>'+
+      '<td>'+(t ? '<a href="#" data-adv-tx="'+t.id+'">On '+esc(t.refNo)+'</a>' : '<span class="tag warn">On the account</span>')+'</td>'+
+      '<td style="white-space:nowrap">'+(!t && mayEdit ? '<button class="btn sm" type="button" data-adv-apply="'+a.id+'">Put on a deal</button> <button class="btn sm quiet" type="button" data-adv-del="'+a.id+'" title="Delete">×</button>' : '')+'</td></tr>';
+  }).join("") : '<tr><td colspan="8" class="muted">Nothing kept on a client\'s account.</td></tr>';
+  var pays=[];
+  state.transactions.forEach(function(t){ (t.payments||[]).forEach(function(p){ if(p.amount>0) pays.push({p:p, t:t}); }); });
+  pays.sort(function(a,b){ return String(b.p.date).localeCompare(String(a.p.date)) || (b.p.id-a.p.id); });
+  $("cpay-body").innerHTML = pays.slice(0,50).map(function(x){
+    var c=clientById(x.t.clientId)||{};
+    return '<tr class="clickable" data-cpay-tx="'+x.t.id+'"><td>'+fmtDate(x.p.date)+'</td><td>'+esc(c.name||"—")+'</td><td>'+esc(x.t.refNo)+' <span class="tiny faint">'+esc(dealKindName(x.t))+'</span></td><td>'+esc(x.p.method||"")+'</td><td>'+esc(x.p.note||x.p.type||"")+'</td><td class="num mono">'+money(x.p.amount,2)+'</td></tr>';
+  }).join("") || '<tr><td colspan="6" class="muted">No payments yet.</td></tr>';
+  $("adv-body").querySelectorAll("[data-adv-tx]").forEach(function(a){ a.addEventListener("click", function(e){ e.preventDefault(); openTx(Number(a.dataset.advTx)); }); });
+  $("cpay-body").querySelectorAll("[data-cpay-tx]").forEach(function(r){ r.addEventListener("click", function(){ openTx(Number(r.dataset.cpayTx)); }); });
+  $("adv-body").querySelectorAll("[data-adv-del]").forEach(function(b){ b.addEventListener("click", function(){
+    if(!window.confirm("Delete this payment from the client's account? Use this only for one recorded by mistake.")) return;
+    send("DELETE", "advances/"+b.dataset.advDel, null, null, "Payment deleted");
+  }); });
+  $("adv-body").querySelectorAll("[data-adv-apply]").forEach(function(b){ b.addEventListener("click", function(){
+    var a=byId(state.advances, b.dataset.advApply); if(a) recordPayment(a.clientId, a);
+  }); });
+}
+/* One form for every client payment. With "advance" given, the form only puts that kept payment on a deal. */
+function recordPayment(clientId, advance){
+  var clients=state.clients.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var methods=["Cash","Bank Transfer","Cheque"];
+  openForm(advance ? "Put a kept payment on a deal" : "Record a client payment", [
+    {html:
+      '<div class="grid g2">'+
+        '<div class="field"><label for="rp-client">Client</label><select id="rp-client"'+(advance?' disabled':'')+'><option value="">Choose a client…</option>'+
+          clients.map(function(c){ return '<option value="'+c.id+'"'+(String(c.id)===String(clientId)?' selected':'')+'>'+esc(c.name)+'</option>'; }).join("")+'</select></div>'+
+        '<div class="field"><label for="rp-deal">For</label><select id="rp-deal"></select></div>'+
+      '</div>'+
+      '<div class="grid g2" id="rp-purpose-row"><div class="field"><label for="rp-purpose">What it is for</label><select id="rp-purpose">'+
+        '<option>Price offer</option><option>Agreement</option><option>Sales order</option></select></div>'+
+        '<div class="field"><label>&nbsp;</label><p class="tiny muted" style="margin:6px 0 0">Kept on the client\'s account. When you write their offer or sales order it shows as already paid, and you choose whether to put it on.</p></div></div>'+
+      (advance ? '<p class="tiny muted">'+esc(advanceLabel(advance))+'</p>' :
+      '<div class="grid g3">'+
+        '<div class="field"><label for="rp-amount">Amount</label><input id="rp-amount" type="number" min="0" step="1" class="mono"></div>'+
+        '<div class="field"><label for="rp-date">Date</label><input id="rp-date" type="date" class="mono" value="'+todayISO()+'"></div>'+
+        '<div class="field"><label for="rp-method">Method</label><select id="rp-method">'+methods.map(function(m){ return '<option>'+m+'</option>'; }).join("")+'</select></div>'+
+      '</div>'+
+      '<div class="grid g3" id="rp-cheque" hidden>'+
+        '<div class="field"><label for="rp-cq-no">Cheque number</label><input id="rp-cq-no" type="text" class="mono"></div>'+
+        '<div class="field"><label for="rp-cq-bank">Bank</label><input id="rp-cq-bank" type="text"></div>'+
+        '<div class="field"><label for="rp-cq-due">Cheque date</label><input id="rp-cq-due" type="date" class="mono"></div>'+
+      '</div>'+
+      '<div class="field"><label for="rp-note">Note</label><input id="rp-note" type="text" maxlength="255" placeholder="Optional"></div>')+
+      '<p class="tiny" id="rp-owed" style="margin:4px 0 0"></p>'}
+  ], function(){
+    var cid=val("rp-client"), deal=val("rp-deal");
+    if(!cid){ toast("Choose the client", true); return false; }
+    if(advance){
+      if(!deal){ toast("Choose the deal to put it on", true); return false; }
+      send("POST", "advances/"+advance.id+"/apply", {transactionId:Number(deal)}, null, "Payment put on the deal");
+      return;
+    }
+    var amt=valNum("rp-amount");
+    if(!(amt>0)){ toast("Enter the amount", true); return false; }
+    var body={amount:amt, method:val("rp-method"), date:val("rp-date")||todayISO(), note:val("rp-note")||null};
+    if(body.method==="Cheque"){ body.chequeNo=val("rp-cq-no")||null; body.chequeBank=val("rp-cq-bank")||null; body.chequeDue=val("rp-cq-due")||null; }
+    if(deal){
+      var t=byId(state.transactions, deal), owed=txBalance(t);
+      if(amt>owed+0.004){ toast("That is more than the "+money(owed,2)+" still owed on "+t.refNo, true); return false; }
+      send("POST", "transactions/"+deal+"/payments", body, null, "Payment recorded on "+t.refNo);
+    } else {
+      body.clientId=Number(cid); body.purpose=val("rp-purpose");
+      send("POST", "advances", body, null, "Payment kept on the client's account");
+    }
+  });
+  function fillDeals(){
+    var cid=val("rp-client");
+    var deals=state.transactions.filter(function(t){ return String(t.clientId)===String(cid) && isLive(t) && t.status!=="Cancelled" && txBalance(t)>0.004; })
+      .sort(function(a,b){ return b.id-a.id; });
+    $("rp-deal").innerHTML = (advance ? '' : '<option value="">Not in the system yet — keep on the client\'s account</option>')+
+      deals.map(function(t){ return '<option value="'+t.id+'">'+esc(dealKindName(t)+" "+t.refNo+" — owes "+money(txBalance(t),2))+'</option>'; }).join("");
+    if(advance && !deals.length) $("rp-deal").innerHTML='<option value="">This client has no deal with money owed yet</option>';
+    sync();
+  }
+  function sync(){
+    var deal=val("rp-deal");
+    $("rp-purpose-row").hidden = !!deal || !!advance;
+    if($("rp-cheque")) $("rp-cheque").hidden = val("rp-method")!=="Cheque";
+    $("rp-owed").textContent = deal ? "Still owed on this deal: "+money(txBalance(byId(state.transactions, deal)),2) : "";
+  }
+  $("rp-client").addEventListener("change", fillDeals);
+  $("rp-deal").addEventListener("change", sync);
+  if($("rp-method")) $("rp-method").addEventListener("change", sync);
+  if(advance && advance.purpose) $("rp-purpose").value=advance.purpose;
+  fillDeals();
+}
+$("pay-record").addEventListener("click", function(){ recordPayment(null); });
 function niceCeil(v){
   if(v<=0) return 0;
   var mag=Math.pow(10, Math.floor(Math.log(v)/Math.LN10));

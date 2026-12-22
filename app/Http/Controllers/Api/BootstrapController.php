@@ -85,6 +85,7 @@ class BootstrapController extends Controller
             'categories' => $api(ProductCategory::orderBy('name')->get()),
             'transactions' => $deals,
             'printJobs' => $see('sales', 'inventory') ? $api(PrintJob::when($dealIds, fn ($q, $ids) => $q->whereIn('transaction_id', $ids))->orderBy('id')->get()) : [],
+            'advances' => $see('money', 'sales') ? $api(\App\Models\ClientAdvance::orderByDesc('date')->orderByDesc('id')->get()) : [],
             'serviceRequests' => $see('service') ? $api(ServiceRequest::with('creator')->when($dealIds, fn ($q, $ids) => $q->whereIn('transaction_id', $ids))->orderByDesc('opened_on')->orderByDesc('id')->get()) : [],
             'projects' => $see('projects') ? $api($region(Project::query(), 'projects')->when($user->ownOnly('projects'), fn ($q) => $q->where('created_by', $user->id))->orderByDesc('id')->get()) : [],
             'services' => $api(Service::orderBy('name')->get()),

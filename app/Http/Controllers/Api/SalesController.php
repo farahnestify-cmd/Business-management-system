@@ -42,6 +42,8 @@ class SalesController extends Controller
             'chequeDue' => 'nullable|date',
             'projectId' => 'nullable|integer|exists:projects,id',
             'salesOrder' => 'nullable|boolean',
+            'applyAdvances' => 'nullable|array|max:20',
+            'applyAdvances.*' => 'integer|exists:client_advances,id',
         ]);
 
         $client = Client::findOrFail($data['clientId']);
@@ -112,6 +114,10 @@ class SalesController extends Controller
                     $first->update(['payment_id' => $payment->id]);
                     $payment->update(['type' => $first->label]);
                 }
+            }
+            // Money the client paid before this deal was written goes onto it.
+            foreach ($data['applyAdvances'] ?? [] as $advanceId) {
+                AdvanceController::applyTo(\App\Models\ClientAdvance::lockForUpdate()->findOrFail($advanceId), $tx->fresh());
             }
 
             return $tx;
@@ -254,6 +260,7 @@ class SalesController extends Controller
             'amount' => 'required|numeric|gt:0',
             'method' => 'required|in:Cash,Bank Transfer,Cheque',
             'date' => 'nullable|date',
+            'note' => 'nullable|string|max:255',
         ] + Payment::CHEQUE_RULES);
         if ($transaction->status === 'Cancelled') {
             return response()->json(['message' => 'This deal is cancelled.'], 409);
@@ -274,6 +281,7 @@ class SalesController extends Controller
                 'amount' => $data['amount'],
                 'method' => $data['method'],
                 'type' => $tx->payments()->exists() ? 'Balance Payment' : 'Down Payment',
+                'note' => $data['note'] ?? null,
             ] + Payment::chequeFields($data));
 
             return response()->json(['ok' => true, 'undo' => Undo::offer('payment', ['payment_id' => $payment->id])]);

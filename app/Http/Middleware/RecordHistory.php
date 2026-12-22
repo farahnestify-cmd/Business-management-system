@@ -24,7 +24,7 @@ class RecordHistory
         'POST refunds' => 'Refund', 'PUT schedule' => 'Payment schedule', 'POST reopen' => 'Back to quotation', 'POST recolour' => 'Change colours', 'POST revise' => 'New version of an offer',
         'POST service_requests' => 'New service request', 'PUT service_requests' => 'Edit service request', 'DELETE service_requests' => 'Delete service request',
         'POST print_jobs' => 'Print list', 'PUT print_jobs' => 'Print list line', 'POST move' => 'Print list', 'DELETE print_jobs' => 'Print list line',
-        'POST stock_order' => 'Stock order', 'POST cover_sizes' => 'Edit cover', 'PUT contact_types' => 'Contact types', 'PUT cheque' => 'Cheque', 'PUT warranty' => 'Warranty',
+        'POST stock_order' => 'Stock order', 'POST cover_sizes' => 'Edit cover', 'PUT contact_types' => 'Contact types', 'POST advances' => 'Advance payment', 'DELETE advances' => 'Delete advance payment', 'POST apply' => 'Advance put on a deal', 'PUT cheque' => 'Cheque', 'PUT warranty' => 'Warranty',
         'POST product_categories' => 'New category', 'PUT product_categories' => 'Rename category', 'DELETE product_categories' => 'Delete category',
         'POST projects' => 'New project', 'PUT projects' => 'Edit project', 'DELETE projects' => 'Delete project',
         'POST project' => 'Offer linked to a project',

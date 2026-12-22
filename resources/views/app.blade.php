@@ -394,6 +394,7 @@
           <button type="button" data-t="expenses">Expenses</button>
           <button type="button" data-t="ledger">Cash ledger</button>
           <button type="button" data-t="cheques">Cheques</button>
+          <button type="button" data-t="payments">Client payments</button>
         </div>
 
         <div id="money-pane-pl">
@@ -456,6 +457,25 @@
             <div class="panel"><div class="table-wrap"><table>
               <thead><tr><th>Can be cashed</th><th>Client</th><th>Cheque</th><th class="num">Amount</th><th>Stands</th><th></th></tr></thead>
               <tbody id="cheque-body"></tbody>
+            </table></div></div>
+          </div>
+        </div>
+
+        <div id="money-pane-payments" hidden>
+          <div class="section">
+            <div class="section-head">
+              <div><h2>Client payments</h2><p class="sub">Record money a client paid: onto one of their offers, agreements or sales orders, or kept on the client's account until the deal is written.</p></div>
+              <button class="btn sm primary" type="button" id="pay-record" data-need="money:2">Record a payment</button>
+            </div>
+            <div class="panel-head" style="padding:0 0 8px"><h3>Kept on the client's account</h3><span class="tiny faint">Paid before the deal was in the system — put it on the deal when it is written</span></div>
+            <div class="panel"><div class="table-wrap"><table>
+              <thead><tr><th>Date</th><th>Client</th><th>For</th><th>Method</th><th>Note</th><th class="num">Amount</th><th>Where it is</th><th></th></tr></thead>
+              <tbody id="adv-body"></tbody>
+            </table></div></div>
+            <div class="panel-head" style="padding:22px 0 8px"><h3>Recent payments on deals</h3><span class="tiny faint">The last 50</span></div>
+            <div class="panel"><div class="table-wrap"><table>
+              <thead><tr><th>Date</th><th>Client</th><th>Deal</th><th>Method</th><th>Note</th><th class="num">Amount</th></tr></thead>
+              <tbody id="cpay-body"></tbody>
             </table></div></div>
           </div>
         </div>
@@ -791,6 +811,7 @@
         <div class="panel-pad" id="of-milestones"></div>
       </div>
 
+      <div id="of-advances" hidden></div>
       <div class="grid g3">
         <div class="field" id="of-paid-wrap"><label for="of-paid">Paid now</label><input id="of-paid" type="number" min="0" step="1" value="0" class="mono"></div>
         <div class="field" id="of-method-wrap"><label for="of-method">Method</label><select id="of-method"><option>Cash</option><option>Bank Transfer</option><option>Cheque</option></select></div>
