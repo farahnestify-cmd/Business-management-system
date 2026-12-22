@@ -358,6 +358,31 @@ function stillDueHtml(t){
   return '<table class="d-items" style="margin-top:22px"><thead><tr class="d-ttl"><th colspan="4">Still to deliver</th></tr>'+
     '<tr><th class="c">Item</th><th>Description</th><th class="c">Still to come</th><th class="c">Status</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
 }
+/* On the delivery note: where each base line's covers are, from the print list to the client. */
+function coversNoteHtml(t){
+  var STEP={list:"on the print list", to_print:"at the printer", printed:"printed, not handed over", delivered:"with the client"};
+  var rows=[];
+  (t.lineItems||[]).forEach(function(li){
+    if(li.kind!=="combo" || !num(li.qty)) return;
+    var jobs=(state.printJobs||[]).filter(function(j){ return j.lineId===li.id && j.status!=="wasted"; });
+    var count={list:0, to_print:0, printed:0, delivered:0};
+    jobs.forEach(function(j){ if(j.status in count) count[j.status]+=num(j.qty); });
+    /* Deliveries from before covers went through printing took the covers with the bases. */
+    count.delivered+=sum((state.deliveries||[]).filter(function(d){ return d.lineId===li.id && d.type==="out" && (d.coverQty==null || num(d.coverQty)>0); }),
+      function(d){ return d.coverQty==null ? num(d.qty) : num(d.coverQty); });
+    var listed=count.list+count.to_print+count.printed+count.delivered;
+    var notListed=Math.max(0, num(li.qty)-listed);
+    var parts=["delivered","printed","to_print","list"].filter(function(k){ return count[k]>0; }).map(function(k){ return count[k]+" "+STEP[k]; });
+    if(notListed) parts.push(notListed+(li.coverId ? " not sent to print yet" : " colour to choose"));
+    var done=count.delivered>=num(li.qty);
+    var cv=coverById(li.coverId);
+    rows.push('<tr><td class="c">'+(rows.length+1)+'</td><td>'+esc(li.name)+(cv ? ' · '+esc(cv.name) : '')+'</td><td class="c">'+num(li.qty)+'</td>'+
+      '<td class="c">'+esc(parts.join(" · "))+'</td><td class="c">'+(done ? "Yes" : "No")+'</td></tr>');
+  });
+  if(!rows.length) return '';
+  return '<table class="d-items" style="margin-top:22px"><thead><tr class="d-ttl"><th colspan="5">Covers</th></tr>'+
+    '<tr><th class="c">Item</th><th>Base · cover</th><th class="c">Covers</th><th class="c">Where they are</th><th class="c">With the client</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
+}
 /* What a delivery would hand over, to check and adjust before it goes out. */
 function deliverPreview(t){
   var plan=deliveryPlan(t);
@@ -2771,6 +2796,7 @@ function openDocIn(t, kind, updated){
     '</div>')+
     DOC_ITEMS+
     (isNote ? stillDueHtml(t) : '')+
+    (isNote ? coversNoteHtml(t) : '')+
     (isNote ? deliveryLogHtml(t, true) : '')+
     totals+
     ((kind==="Agreement" || kind==="Invoice") && (t.milestones||[]).length ?
