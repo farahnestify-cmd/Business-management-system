@@ -344,6 +344,20 @@ function deliverReady(t, done){
     if(done) done(res);
   });
 }
+/* On the delivery note: everything not delivered yet, and whether it is on the shelf. */
+function stillDueHtml(t){
+  var plan=deliveryPlan(t), rows=[];
+  (t.lineItems||[]).forEach(function(li){
+    var left=lineLeft(li); if(!left) return;
+    var ready=sum(plan.now.filter(function(x){ return x.li===li; }), function(x){ return x.qty; });
+    var name=li.name+(li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
+    var status = needsColour(li) ? "Colour to choose" : (ready>=left ? "In stock" : (ready>0 ? ready+" in stock, "+(left-ready)+" waiting" : "Waiting for stock"));
+    rows.push('<tr><td class="c">'+(rows.length+1)+'</td><td>'+esc(name)+'</td><td class="c">'+left+'</td><td class="c">'+esc(status)+'</td></tr>');
+  });
+  if(!rows.length) return '';
+  return '<table class="d-items" style="margin-top:22px"><thead><tr class="d-ttl"><th colspan="4">Still to deliver</th></tr>'+
+    '<tr><th class="c">Item</th><th>Description</th><th class="c">Still to come</th><th class="c">Status</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';
+}
 /* What a delivery would hand over, to check and adjust before it goes out. */
 function deliverPreview(t){
   var plan=deliveryPlan(t);
@@ -2756,6 +2770,7 @@ function openDocIn(t, kind, updated){
         (kind==="Quotation" ? fmtDate(addDays(txDocDate(t), num(s.validityDays))) : esc(t.refNo))+'</div></div>'+
     '</div>')+
     DOC_ITEMS+
+    (isNote ? stillDueHtml(t) : '')+
     (isNote ? deliveryLogHtml(t, true) : '')+
     totals+
     ((kind==="Agreement" || kind==="Invoice") && (t.milestones||[]).length ?
