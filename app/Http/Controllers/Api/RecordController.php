@@ -54,7 +54,7 @@ class RecordController extends Controller
         return match ($collection) {
             'clients' => [Client::class, 'contacts', $name + [
                 'salutation' => ['salutation', 'nullable|in:Mr.,Mrs.,Ms.'],
-                'type' => ['type', 'required|in:End User,Dealer,Partner'],
+                'type' => ['type', 'required|string|max:40'],
                 'tierId' => ['tier_id', 'nullable|integer|exists:price_tiers,id'],
                 'region' => ['region', 'required|in:West Bank,48 Region'],
                 'discountPct' => ['discount_pct', 'numeric|min:0|max:1'],
@@ -302,6 +302,9 @@ class RecordController extends Controller
     /** An account kept to one region keeps to that region's contacts. */
     private function checkRegion(Request $request, string $collection, Model $model): void
     {
+        if ($collection === 'clients' && $model->isDirty('type') && ! in_array($model->type, array_column(\App\Models\CompanySetting::contactTypes(), 'name'), true)) {
+            throw ValidationException::withMessages(['type' => 'Choose one of the contact types.']);
+        }
         if ($collection === 'clients' && ! $request->user()->inRegion('contacts', $model->region)) {
             abort(403, 'Your account works only with '.($request->user()->regionFor('contacts') === '48 Region' ? '48' : 'West Bank').' contacts.');
         }

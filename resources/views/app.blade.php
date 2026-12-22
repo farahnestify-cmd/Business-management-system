@@ -361,7 +361,8 @@
               <button type="button" data-f="Partner">Partners</button>
               <button type="button" data-f="End User">End users</button>
             </div>
-            <button class="btn sm" type="button" data-add="client" data-need="contacts:2">Add contact</button>
+            <div style="display:flex; gap:8px"><button class="btn quiet sm" type="button" id="ct-open" data-need="contacts:2">Types</button>
+            <button class="btn sm" type="button" data-add="client" data-need="contacts:2">Add contact</button></div>
           </div>
           <div class="tbl-tools">
             <input type="search" data-cf="q" placeholder="Search name, phone, email, notes…" autocomplete="off">

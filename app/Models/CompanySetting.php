@@ -37,6 +37,30 @@ class CompanySetting extends Model
 
     public const NOTES = "Prices are in USD and exclude VAT.\nDelivery time: within 2–4 weeks from approval of the quotation.\nThe quotation does not include electrical wiring or connection works.\nThree-year warranty on all switches.";
 
+    /** The fixed contact types; each prices from the dealer or the end-user column. */
+    public const BASE_TYPES = [['name' => 'End User', 'basis' => 'End user', 'fixed' => true], ['name' => 'Dealer', 'basis' => 'Dealer', 'fixed' => true],
+        ['name' => 'Partner', 'basis' => 'End user', 'fixed' => true]];
+
+    /** Every contact type: the fixed three, then the ones the company added. */
+    public static function contactTypes(): array
+    {
+        $extra = json_decode((string) self::current()->contact_types, true);
+
+        return array_merge(self::BASE_TYPES, array_map(fn ($t) => ['name' => $t['name'], 'basis' => $t['basis'], 'fixed' => false], is_array($extra) ? $extra : []));
+    }
+
+    /** The price column a contact type uses: "Dealer" or "End User". */
+    public static function priceClass(?string $type): string
+    {
+        foreach (self::contactTypes() as $t) {
+            if ($t['name'] === $type) {
+                return $t['basis'] === 'Dealer' ? 'Dealer' : 'End User';
+            }
+        }
+
+        return 'End User';
+    }
+
     public static function current(): self
     {
         return static::query()->first() ?? static::create(self::DEFAULTS);
@@ -64,6 +88,7 @@ class CompanySetting extends Model
             'offerNotes' => (string) $this->offer_notes,
             'coverNote' => (string) $this->cover_note,
             'autoBackupDays' => (int) $this->auto_backup_days,
+            'contactTypes' => self::contactTypes(),
             'documentsFolder' => \App\Http\Controllers\Api\DocumentController::folder(),
             'documentsFolderSet' => (string) $this->documents_folder,
             'warrantyMonths' => (int) ($this->warranty_months ?? 36),

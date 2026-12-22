@@ -109,6 +109,9 @@ function hideTip(){ $("tip").hidden=true; }
 function yymmOf(iso){ var d=parseISO(iso)||new Date(); return String(d.getFullYear()%100).padStart(2,"0") + String(d.getMonth()+1).padStart(2,"0"); }
 function regionCode(r){ return r==="48 Region" ? "F" : "W"; }
 function typeCode(t){ return t==="Partner" ? "P" : "D"; }
+/* Contact types: End User, Dealer, Partner and the company's own; each prices from one column. */
+function contactTypes(){ return (state.settings && state.settings.contactTypes) || [{name:"End User", basis:"End user", fixed:true},{name:"Dealer", basis:"Dealer", fixed:true},{name:"Partner", basis:"End user", fixed:true}]; }
+function priceClassOf(type){ var t=contactTypes().filter(function(x){ return x.name===type; })[0]; return t && t.basis==="Dealer" ? "Dealer" : "End User"; }
 function buildRef(yymm, rc, tc, seq){ return yymm + rc + tc + String(seq).padStart(2,"0"); }
 function agreementRef(ref){ return ref.slice(0,6) + "A" + ref.slice(6); }
 function invoiceRef(ref){ return ref.slice(0,6) + "I" + ref.slice(6); }
@@ -2006,7 +2009,7 @@ function returnItemForm(t){
 }
 function extraItemForm(t){
   var c=clientById(t.clientId), tier=c ? tierById(c.tierId) : null;
-  var ctx={clientType: tier ? (tier.basis==="Dealer" ? "Dealer" : "End User") : t.clientType, region:t.region, service:t.serviceType};
+  var ctx={clientType: tier ? (tier.basis==="Dealer" ? "Dealer" : "End User") : priceClassOf(t.clientType), region:t.region, service:t.serviceType};
   var rows=[{item:"", cover:"", qty:1, price:0}];
   /* The price starts at the client's book price and can be changed (0 for a free item). */
   function suggest(r){
@@ -2199,7 +2202,7 @@ function offerCtx(){
   var ctx = {
     client:c, region:$("of-region").value, date:$("of-date").value||todayISO(),
     type: typeEl?typeEl.value:"Direct", service: svcEl?svcEl.value:"With Programming",
-    clientType: c?c.type:"End User", discount: c?num(c.discountPct):0,
+    clientType: c?priceClassOf(c.type):"End User", discount: c?num(c.discountPct):0,
     tier: c?tierById(c.tierId):null,
     currency: (state.offer && state.offer.currency) || "USD", rate: (state.offer && num(state.offer.fxRate)) || 1
   };
@@ -4252,8 +4255,53 @@ $("cf-clear").addEventListener("click", function(){
   document.querySelectorAll("[data-cf]").forEach(function(inp){ inp.value=""; });
   renderContacts();
 });
+/* Contact types: the fixed three, and the company's own with the price column each uses. */
+function contactTypesForm(){
+  var rows=contactTypes().filter(function(x){ return !x.fixed; }).map(function(x){ return {name:x.name, basis:x.basis, was:x.name}; });
+  var used=function(n){ return state.clients.filter(function(c){ return c.type===n; }).length; };
+  function draw(){
+    $("ct-box").innerHTML='<p class="tiny muted" style="margin:0 0 8px">Always there: End User (end-user prices), Dealer (dealer prices), Partner (end-user prices).</p>'+
+      (rows.length ? rows.map(function(r, i){
+        var n=r.was ? used(r.was) : 0;
+        return '<div class="mrow" style="grid-template-columns:1fr 170px 70px 36px; margin-bottom:6px" data-i="'+i+'">'+
+          '<input data-f="name" type="text" value="'+esc(r.name)+'" placeholder="e.g. Contractor">'+
+          '<select data-f="basis"><option value="End user"'+(r.basis!=="Dealer"?" selected":"")+'>End-user prices</option><option value="Dealer"'+(r.basis==="Dealer"?" selected":"")+'>Dealer prices</option></select>'+
+          '<span class="tiny muted">'+n+' contact'+(n===1?"":"s")+'</span>'+
+          '<button class="btn quiet sm" type="button" data-f="rm" aria-label="Remove type"'+(n?' disabled title="Give these contacts another type first"':'')+'>×</button></div>';
+      }).join("") : '<p class="tiny muted">No types of your own yet.</p>')+
+      '<button class="btn sm" type="button" id="ct-add" style="margin-top:6px">Add a type</button>';
+    $("ct-box").querySelectorAll(".mrow[data-i]").forEach(function(row){
+      var r=rows[Number(row.dataset.i)];
+      row.querySelectorAll("[data-f]").forEach(function(el){
+        var f=el.dataset.f;
+        if(f==="rm"){ el.addEventListener("click", function(){ rows.splice(Number(row.dataset.i),1); draw(); }); return; }
+        el.addEventListener("input", function(){ r[f]=el.value; });
+        el.addEventListener("change", function(){ r[f]=el.value; });
+      });
+    });
+    $("ct-add").addEventListener("click", function(){ rows.push({name:"", basis:"End user", was:null}); draw(); var ins=$("ct-box").querySelectorAll('input[data-f="name"]'); if(ins.length) ins[ins.length-1].focus(); });
+  }
+  openForm("Contact types", [{html:'<div id="ct-box"></div>'},
+    {note:"A type decides which price column the offer builder starts from (a price tier on the contact still comes first). Renaming a type renames it on its contacts."}], function(){
+    var out=rows.filter(function(r){ return (r.name||"").trim(); }).map(function(r){ return {name:r.name.trim(), basis:r.basis, was:r.was||null}; });
+    send("PUT", "contact_types", {types:out}, function(){ closeForm(); }, "Contact types saved");
+    return false;
+  });
+  draw();
+}
+$("ct-open").addEventListener("click", contactTypesForm);
 function renderContacts(){
   renderTiers();
+  /* The company's own contact types get a filter button too. */
+  var seg=$("contacts-filter");
+  seg.querySelectorAll("[data-custom]").forEach(function(b){ b.remove(); });
+  contactTypes().filter(function(x){ return !x.fixed; }).forEach(function(x){
+    var b=document.createElement("button"); b.type="button"; b.dataset.f=x.name; b.dataset.custom="1"; b.textContent=x.name;
+    b.setAttribute("aria-pressed", String(state.filters.contacts===x.name)); seg.appendChild(b);
+  });
+  if(state.filters.contacts!=="all" && !contactTypes().some(function(x){ return x.name===state.filters.contacts; })){
+    state.filters.contacts="all"; seg.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.f==="all")); });
+  }
   var tierSel=document.querySelector('[data-cf="tier"]');
   tierSel.innerHTML='<option value="">All price tiers</option><option value="none">No tier</option>'+(state.tiers||[]).map(function(t){
     return '<option value="'+t.id+'">'+esc(t.name)+'</option>'; }).join("");
@@ -4412,7 +4460,7 @@ function editClient(c, onAdded, preset){
               options:[{value:"",label:"— (a company)"},{value:"Mr.",label:"Mr."},{value:"Mrs.",label:"Mrs."},{value:"Ms.",label:"Ms."}]},
              {id:"c-name", label:"Name", value:d.name}]},
     {fields:[
-             {id:"c-type", label:"Type", type:"select", options:["End User","Dealer","Partner"], value:d.type},
+             {id:"c-type", label:"Type", type:"select", options:contactTypes().map(function(x){ return x.name; }).concat(d.type && !contactTypes().some(function(x){ return x.name===d.type; }) ? [d.type] : []), value:d.type},
              {id:"c-region", label:"Region", type:"select", options:regionChoices("contacts", ["West Bank","48 Region"]), value:regionOnly("contacts")||d.region}]},
     {fields:[{id:"c-tier", label:"Price tier", type:"select", options:tiers, value:d.tierId||""},
              {id:"c-disc", label:"Extra discount on top (%)", type:"number", step:"0.1", value:r2(num(d.discountPct)*100)}]},
