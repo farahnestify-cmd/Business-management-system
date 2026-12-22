@@ -1335,7 +1335,8 @@ function salesFiltered(rows){
   var f=salesF, me=myName();
   return rows.filter(function(t){
     /* Mine: sold by me, or written from my account. From sales: written by a staff account. */
-    if(f.who==="mine" && !((me && (t.soldBy||"").trim().toLowerCase()===me) || (state.user && t.createdBy===state.user.id))) return false;
+    /* Office: written from the owner's or an admin's account. Sales person: from a sales account. */
+    if(f.who==="office" && t.fromSales) return false;
     if(f.who==="fromsales" && !t.fromSales) return false;
     if(f.client && t.clientId!==f.client) return false;
     if(f.ctype && t.clientType!==f.ctype) return false;
@@ -1359,6 +1360,8 @@ function fillSalesFilters(){
     var m=monthKey(txDocDate(t)); if(m) months[m]=1;
   });
   opt("client", "All clients", sortBy(Object.keys(clients).map(function(id){ return {v:id, l:clients[id]}; }), function(o){ return o.l.toLowerCase(); }));
+  /* Every contact type, the company's own included. */
+  opt("ctype", "All client types", contactTypes().map(function(x){ return {v:x.name, l:x.name}; }));
   opt("seller", "Anyone selling", Object.keys(sellers).sort().map(function(n){ return {v:n, l:n}; }));
   opt("month", "Any month", Object.keys(months).sort().reverse().map(function(m){ return {v:m, l:monthLabel(m)}; }));
   document.querySelectorAll("[data-who]").forEach(function(b){
@@ -1383,8 +1386,8 @@ function renderSales(){
   var stageRows=salesRows(), rows=salesFiltered(stageRows);
   $("sales-count").textContent = rows.length + (rows.length===1?" deal":" deals") +
     (salesFilterOn() && rows.length!==stageRows.length ? " of "+stageRows.length : "") +
-    (salesF.who==="mine" ? " sold by you or written from your account" : "") +
-    (salesF.who==="fromsales" ? " written by the sales team (staff accounts)" : "");
+    (salesF.who==="office" ? " written from the office" : "") +
+    (salesF.who==="fromsales" ? " written by a sales person" : "");
   $("sales-body").innerHTML = rows.length ? rows.map(function(t){
     var bal=txBalance(t), age=txAge(t), overdue = bal>0.004 && isBilled(t) && age!=null && age>num(state.settings.overdueDays);
     var m = txHasCost(t) ? pct(txMargin(t)/(txSubtotalBase(t)||1),0) : '<span class="faint">—</span>';

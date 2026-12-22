@@ -112,12 +112,12 @@
           <div class="tbl-tools">
             <input type="search" data-sf="q" placeholder="Search reference, client, site, item…" autocomplete="off">
             <select data-sf="client" aria-label="Client"></select>
-            <select data-sf="ctype" aria-label="Client type"><option value="">All client types</option><option>End User</option><option>Dealer</option><option>Partner</option></select>
+            <select data-sf="ctype" aria-label="Client type"></select>
             <select data-sf="region" aria-label="Region"><option value="">All regions</option><option>West Bank</option><option>48 Region</option></select>
             <select data-sf="seller" aria-label="Sold by"></select>
             <select data-sf="month" aria-label="Month"></select>
-            <button class="btn sm" type="button" data-who="mine" aria-pressed="false" title="Sold by you or written from your account">Mine</button>
-            <button class="btn sm" type="button" data-who="fromsales" aria-pressed="false" title="Written by the sales team (staff accounts)">From sales</button>
+            <button class="btn sm" type="button" data-who="office" aria-pressed="false" title="Written from the office (owner and admin accounts)">Office</button>
+            <button class="btn sm" type="button" data-who="fromsales" aria-pressed="false" title="Written by a sales person (sales accounts)">Sales person</button>
             <button class="btn quiet sm" type="button" id="sf-clear" hidden>Clear filters</button>
           </div>
           <div class="panel"><div class="table-wrap"><table>
