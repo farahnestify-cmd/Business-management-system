@@ -77,6 +77,7 @@
         <svg viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0110 0v5l1.5 1.5h-13z"/><path d="M8.3 17.5a1.8 1.8 0 003.4 0"/></svg>
         <span class="bell-count" id="bell-count" hidden></span>
       </button>
+      <button class="btn" id="second-action" type="button" hidden>Record a payment</button>
       <button class="btn primary" id="primary-action" type="button">New offer</button>
     </header>
 
@@ -389,14 +390,13 @@
       <!-- ============ MONEY ============ -->
       <section class="view" id="view-money" hidden>
         <div class="segmented" id="money-tabs">
-          <button type="button" data-t="pl" aria-pressed="true">Profit &amp; loss</button>
+          <button type="button" data-t="payments" aria-pressed="true">Client payments</button>
           <button type="button" data-t="expenses">Expenses</button>
-          <button type="button" data-t="ledger">Cash ledger</button>
           <button type="button" data-t="cheques">Cheques</button>
-          <button type="button" data-t="payments">Client payments</button>
+          <button type="button" data-t="ledger">Cash ledger</button>
         </div>
 
-        <div id="money-pane-pl">
+        <div id="money-pane-pl" hidden>
           <div class="split">
             <div class="panel">
               <div class="panel-head"><h3>Net result by month</h3><span class="tiny faint">Sales less cost of goods, expenses and salaries</span></div>
@@ -460,11 +460,10 @@
           </div>
         </div>
 
-        <div id="money-pane-payments" hidden>
+        <div id="money-pane-payments">
           <div class="section">
             <div class="section-head">
               <div><h2>Client payments</h2><p class="sub">Record money a client paid: onto one of their offers, agreements or sales orders, or kept on the client's account until the deal is written.</p></div>
-              <button class="btn sm primary" type="button" id="pay-record" data-need="money:2">Record a payment</button>
             </div>
             <div class="panel-head" style="padding:0 0 8px"><h3>Kept on the client's account</h3><span class="tiny faint">Paid before the deal was in the system — put it on the deal when it is written</span></div>
             <div class="panel"><div class="table-wrap"><table>

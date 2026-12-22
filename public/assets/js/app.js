@@ -14,7 +14,7 @@ var DEFAULTS = {
 };
 
 var state = {
-  view:"today", tab:{inventory:"stock", money:"pl"},
+  view:"today", tab:{inventory:"stock", money:"payments"},
   filters:{sales:"open", contacts:"all", ledger:"all", projects:"all"},
   clients:[], products:[], bases:[], covers:[], transactions:[], expenses:[], deliveries:[], trash:[], services:[], sets:[], tiers:[], currencies:[], coverTypes:[],
   employees:[], payroll:[], suppliers:[], orders:[], users:[], user:null,
@@ -806,6 +806,8 @@ function syncPrimary(){
   var cfg = VIEWS[state.view] || VIEWS.today, pa = $("primary-action");
   if(cfg.action && (!state.user || allowed(cfg.action.need))){ pa.hidden=false; pa.textContent=cfg.action.label; pa.onclick=cfg.action.fn; } else { pa.hidden=true; }
   if(state.view==="inventory") syncInventoryAction();
+  /* Money keeps both buttons in view: a client payment beside an expense. */
+  $("second-action").hidden = !(state.view==="money" && (!state.user || allowed("money:2")));
 }
 function syncInventoryAction(){
   var pa=$("primary-action");
@@ -5170,7 +5172,7 @@ function recordPayment(clientId, advance, keep){
   fillDeals();
   if(!start && !advance){ $("rp-client").focus(); showList(); }
 }
-$("pay-record").addEventListener("click", function(){ recordPayment(null); });
+$("second-action").addEventListener("click", function(){ recordPayment(null); });
 function niceCeil(v){
   if(v<=0) return 0;
   var mag=Math.pow(10, Math.floor(Math.log(v)/Math.LN10));
