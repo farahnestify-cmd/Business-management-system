@@ -3353,7 +3353,6 @@ function renderInventory(){
             + sum(state.covers,function(c){ return num(c.stockOnHand); });
   var lowCount = allStockRows().filter(function(r){ return isLow(r.kind,r.item); }).length;
   $("inv-figs").innerHTML =
-    figure("Stock at cost", money0(stockValue())) +
     figure("Units on hand", String(units)) +
     figure("Below reorder point", String(lowCount));
 
@@ -4308,11 +4307,9 @@ function renderContacts(){
   tierSel.value=contactF.tier;
   $("cf-clear").hidden=!contactFilterOn();
   var dealers=state.clients.filter(function(c){ return c.type==="Dealer"; });
-  var owing=state.clients.map(function(c){ return clientStats(c).outstanding; }).filter(function(v){ return v>0.004; });
   $("contacts-figs").innerHTML =
     figure("Contacts", String(state.clients.length)) +
-    figure("Dealers", String(dealers.length)) +
-    figure("Owing you money", owing.length+" · "+money0(sum(owing,function(v){ return v; })), true);
+    figure("Dealers", String(dealers.length));
 
   var f=state.filters.contacts;
   var rows=state.clients.filter(function(c){

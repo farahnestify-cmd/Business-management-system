@@ -134,7 +134,7 @@
 
       <!-- ============ INVENTORY ============ -->
       <section class="view" id="view-inventory" hidden>
-        <div class="figures three" id="inv-figs"></div>
+        <div class="figures two" id="inv-figs"></div>
         <div class="segmented" id="inv-tabs">
           <button type="button" data-t="stock" aria-pressed="true">Stock</button>
           <button type="button" data-t="orders" data-need="purchasing">Purchase orders</button>
@@ -352,7 +352,7 @@
       </section>
 
       <section class="view" id="view-contacts" hidden>
-        <div class="figures three" id="contacts-figs"></div>
+        <div class="figures two" id="contacts-figs"></div>
         <div class="section">
           <div class="section-head">
             <div class="segmented" id="contacts-filter">
