@@ -839,6 +839,7 @@
           <button type="button" data-t="brand" aria-pressed="true">Full</button>
           <button type="button" data-t="plain">Plain</button>
         </div>
+        <select id="doc-ship" hidden aria-label="Which shipment" style="width:auto; height:32px; padding:4px 8px; font-size:13px"></select>
         <span class="grow"></span>
         <button class="btn quiet sm" type="button" id="doc-full" title="See the document on the whole screen (Esc to return)">Full screen</button>
         <button class="btn quiet sm" type="button" id="doc-local" hidden title="Keep the PDFs in folders on this computer too">Folder on this computer…</button>

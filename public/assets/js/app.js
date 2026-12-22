@@ -347,6 +347,31 @@ function deliverReady(t, done){
     if(done) done(res);
   });
 }
+/* Shipments: the days something went out to the client on this deal. */
+function shipmentDates(t){
+  var days={};
+  (state.deliveries||[]).forEach(function(d){ if(d.transactionId===t.id && d.type!=="return" && d.date) days[d.date]=1; });
+  (state.printJobs||[]).forEach(function(j){ if(j.transactionId===t.id && j.status==="delivered" && j.deliveredOn) days[j.deliveredOn]=1; });
+  return Object.keys(days).sort();
+}
+function shipmentRef(t, day){ var i=shipmentDates(t).indexOf(day); return invoiceRef(t.refNo)+"-S"+(i<0 ? 1 : i+1); }
+/* What went out that day: each line with the quantity handed over, and the covers given with it. */
+function shipmentLines(t, day){
+  var out=[], byLine={};
+  (state.deliveries||[]).forEach(function(d){
+    if(d.transactionId!==t.id || d.type==="return" || d.date!==day) return;
+    var li=byId(t.lineItems||[], d.lineId); if(!li) return;
+    if(!byLine[li.id]){ byLine[li.id]=Object.assign({}, li, {qty:0}); out.push(byLine[li.id]); }
+    byLine[li.id].qty+=num(d.qty);
+  });
+  out.forEach(function(x){ if(x.kind==="combo" && coverById(x.coverId)) x.name=x.name+" · "+coverById(x.coverId).name; });
+  (state.printJobs||[]).forEach(function(j){
+    if(j.transactionId!==t.id || j.status!=="delivered" || j.deliveredOn!==day) return;
+    var cv=coverById(j.readyCoverId || j.coverId);
+    out.push({id:"pj"+j.id, kind:"service", name:"Printed covers · "+(j.itemName||"")+(cv ? " · "+cv.name : "")+(j.room ? " · "+j.room : ""), qty:num(j.qty), unitPrice:0, serviceId:"pj"});
+  });
+  return out;
+}
 /* On the delivery note: everything not delivered yet, and whether it is on the shelf. */
 function stillDueHtml(t){
   var plan=deliveryPlan(t), rows=[];
@@ -1475,6 +1500,7 @@ function openTxIn(id){
       (t.agreementDate||isBilled(t) ? '<button class="btn sm" type="button" data-doc="Agreement">Agreement</button>' : ''))+
       (isBilled(t) ? '<button class="btn sm" type="button" data-doc="Invoice">Invoice</button>' : '')+
       (deliveredSome(t) || deliveryLog(t).length ? '<button class="btn sm" type="button" data-doc="Delivery Note">Delivery note</button>' : '')+
+      (shipmentDates(t).length ? '<button class="btn sm" type="button" data-doc="Shipment Note" title="What went out to the client on one day, to be signed">Shipment note</button>' : '')+
       (txPaid(t)>0 ? '<button class="btn sm" type="button" data-doc="Receipt">Receipt</button>' : '')+
       (isAgreed(t) && txWarranty(t).start && txWarranty(t).months ? '<button class="btn sm" type="button" data-doc="Warranty Certificate">Warranty certificate</button>' : '')+
       '<button class="btn sm" type="button" id="tx-wa" title="Send the client a ready message on WhatsApp">WhatsApp</button>'+
@@ -2701,14 +2727,20 @@ function openDocIn(t, kind, updated){
   docState.t=t; docState.kind=kind;
   var s=state.settings;
   var isWarranty = kind==="Warranty Certificate", w = isWarranty ? txWarranty(t) : null;
+  var isShip = kind==="Shipment Note";
+  var shipDays = isShip ? shipmentDates(t) : [];
+  if(isShip && shipDays.indexOf(docState.shipDate)<0) docState.shipDate = shipDays[shipDays.length-1] || todayISO();
   var refMap={"Quotation":t.refNo, "Agreement":agreementRef(t.refNo), "Invoice":invoiceRef(t.refNo),
-              "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t)};
+              "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t),
+              "Shipment Note":shipmentRef(t, docState.shipDate)};
   var dateMap={"Quotation":txDocDate(t), "Agreement":t.agreementDate, "Invoice":t.invoiceDate,
-               "Delivery Note":t.deliveredDate||todayISO(), "Receipt":todayISO(), "Warranty Certificate":(w && w.start)||todayISO()};
+               "Delivery Note":t.deliveredDate||todayISO(), "Receipt":todayISO(), "Warranty Certificate":(w && w.start)||todayISO(),
+               "Shipment Note":docState.shipDate};
   if(updated){ refMap.Quotation=t.refNo+"-R"; dateMap.Quotation=todayISO(); }
   var client=clientById(t.clientId)||{};
-  var showMoney = kind!=="Delivery Note" && !isWarranty;
-  var terms = kind==="Quotation" ? s.termsQuotation : (kind==="Agreement" ? s.termsAgreement : (isWarranty ? s.termsWarranty : s.termsInvoice));
+  var showMoney = kind!=="Delivery Note" && !isWarranty && !isShip;
+  var terms = isShip ? "The items listed above were handed over to the client in good order on the date shown."
+    : (kind==="Quotation" ? s.termsQuotation : (kind==="Agreement" ? s.termsAgreement : (isWarranty ? s.termsWarranty : s.termsInvoice)));
   terms = curWording(t, String(terms||"").replace("{validity}", num(s.validityDays)));
 
   var isNote = kind==="Delivery Note";
@@ -2724,6 +2756,8 @@ function openDocIn(t, kind, updated){
     }
     return kind==="Quotation" || num(li.qty)>0 || num(li.deliveredQty)>0;
   });
+  /* A shipment: only what went out to the client that day (and the covers handed over with it). */
+  if(isShip) lines=shipmentLines(t, docState.shipDate);
   /* The same item at the same price prints as one row, however many times it was added. */
   var merged=[], seen={};
   lines.forEach(function(li){
@@ -2737,10 +2771,10 @@ function openDocIn(t, kind, updated){
   /* The Image column only appears when at least one line has a picture. */
   var withPics = lines.some(function(li){ return !!lineImage(li); });
   var code=txCur(t);
-  var cols = (isWarranty ? 4 : 5)+(withPics?1:0);
+  var cols = (isShip ? 3 : (isWarranty ? 4 : 5))+(withPics?1:0);
   var title = t.tableTitle ? '<tr class="d-ttl"><th colspan="'+cols+'">'+esc(t.tableTitle)+'</th></tr>' : '';
   var head = '<tr><th class="c">Item</th><th>Description</th>'+(withPics?'<th class="c">Image</th>':'')+
-    (isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
+    (isShip ? '<th class="c">Quantity</th>' : isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
       : (isWarranty ? '<th class="c">Quantity</th><th class="c">Covered until</th>'
       : '<th class="c">Quantity</th><th class="c">Unit Price ('+esc(code)+')</th><th class="c">Amount ('+esc(code)+')</th>'))+'</tr>';
   var rowList=lines.map(function(li, i){
@@ -2748,6 +2782,7 @@ function openDocIn(t, kind, updated){
     /* The warehouse needs the colour on the delivery note; the client's papers show the base's name. */
     var shown = li.name + (isNote && li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
     var start = '<td class="c">'+(i+1)+'</td><td>'+esc(shown)+'</td>'+pic;
+    if(isShip) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td></tr>';
     if(isNote) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td><td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(lineLeft(li)||"—")+'</td></tr>';
     if(isWarranty) return '<tr>'+start+'<td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(w.until ? fmtDate(w.until) : "—")+'</td></tr>';
     if(num(li.qty)===0) return '<tr class="opt">'+start+'<td class="c">optional</td><td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">—</td></tr>';
@@ -2814,7 +2849,7 @@ function openDocIn(t, kind, updated){
     /* The spacer takes whatever room the page has left, so the terms sit low on the page. */
     '<div class="d-spacer"></div>'+
     (terms ? '<div class="d-note">'+esc(terms)+'</div>' : '')+
-    (kind==="Agreement" || kind==="Delivery Note" || isWarranty ?
+    (kind==="Agreement" || kind==="Delivery Note" || isWarranty || isShip ?
       '<div class="d-sign"><div>Client signature</div><div>For '+esc(s.name||"nestify")+'</div></div>' : '')+
     '<div class="d-foot"><span>'+[s.phone,s.email,s.website].filter(Boolean).map(esc).join("  ·  ")+'</span><span>'+esc(s.address||"")+'</span></div>';
 
@@ -2862,11 +2897,15 @@ function openDocIn(t, kind, updated){
 
   $("doc-title").textContent = (updated ? "Updated quotation" : kind) + " · " + refMap[kind];
   $("doc-style").hidden = kind!=="Quotation";
+  /* A shipment note is for one day: choose which. */
+  $("doc-ship").hidden = !isShip || shipDays.length<2;
+  if(isShip) $("doc-ship").innerHTML = shipDays.map(function(d, i){ return '<option value="'+d+'"'+(d===docState.shipDate?" selected":"")+'>Shipment '+(i+1)+' · '+fmtDate(d)+'</option>'; }).join("");
   $("doc-style").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.t===docState.style)); });
   $("doc-overlay").hidden=false;
   if(typeof refreshLocalBtn==="function") refreshLocalBtn();
 }
 wireSegmented("doc-style", function(v){ docState.style=v; if(docState.t) openDoc(docState.t, docState.kind); });
+$("doc-ship").addEventListener("change", function(){ docState.shipDate=this.value; if(docState.t) openDoc(byId(state.transactions, docState.t.id)||docState.t, "Shipment Note"); });
 function addDays(iso, n){
   var d=parseISO(iso)||new Date();
   d.setDate(d.getDate()+n);
@@ -2967,7 +3006,8 @@ function docBaseName(){
   var t=docState.t, kind=docState.kind;
   if(!t) return "Document";
   var ref={"Quotation":t.refNo, "Updated Quotation":t.refNo+"-R", "Agreement":agreementRef(t.refNo), "Invoice":invoiceRef(t.refNo),
-           "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t)}[kind] || t.refNo;
+           "Delivery Note":invoiceRef(t.refNo), "Receipt":invoiceRef(t.refNo), "Warranty Certificate":warrantyRef(t),
+           "Shipment Note":shipmentRef(t, docState.shipDate)}[kind] || t.refNo;
   var name=clientAddress(t)+" -NEST-"+ref+(kind && kind!=="Quotation" && kind!=="Updated Quotation" ? " "+kind : "");
   /* Arabic names stay; only characters a file name cannot hold are dropped. */
   return name.replace(/[\\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "Document";
