@@ -1075,7 +1075,7 @@ class SalesController extends Controller
 
     private function codes(array $data): array
     {
-        return [$data['region'] === '48 Region' ? 'F' : 'W', $data['dealType'] === 'Partner' ? 'P' : 'D'];
+        return [$data['region'] === '48 Region' ? 'L' : 'W', $data['dealType'] === 'Partner' ? 'P' : 'D'];
     }
 
     private function ref(string $yymm, string $rc, string $tc, int $seq): string

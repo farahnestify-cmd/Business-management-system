@@ -150,7 +150,7 @@ class SalesSafeguardsTest extends TestCase
             'serviceType' => 'With Programming', 'date' => now()->toDateString(), 'notes' => 'changed',
             'lines' => [['kind' => 'product', 'productId' => $this->product->id, 'qty' => 1, 'unitPrice' => 75]],
         ])->assertOk();
-        $this->assertSame(now()->format('ym').'FP01', $res->json('refNo'));
+        $this->assertSame(now()->format('ym').'LP01', $res->json('refNo'));
 
         $tx = collect($this->getJson('/api/bootstrap')->json('transactions'))->firstWhere('id', $id);
         $this->assertSame('P', $tx['clientName']);

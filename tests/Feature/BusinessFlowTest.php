@@ -50,8 +50,8 @@ class BusinessFlowTest extends TestCase
         ])->assertCreated();
 
         $first = $offer('Direct')->json();
-        $this->assertSame('2609FD01', $first['refNo']);
-        $this->assertSame('2609FP02', $offer('Partner')->json('refNo'));
+        $this->assertSame('2609LD01', $first['refNo']);
+        $this->assertSame('2609LP02', $offer('Partner')->json('refNo'));
 
         $id = $first['id'];
         $this->postJson("/api/transactions/$id/advance", ['status' => 'Invoiced'])->assertStatus(409);

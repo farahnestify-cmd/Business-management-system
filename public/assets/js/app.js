@@ -107,7 +107,7 @@ function hideTip(){ $("tip").hidden=true; }
    3. REFERENCE NUMBERS  (YYMM + region + type + counter)
    ============================================================ */
 function yymmOf(iso){ var d=parseISO(iso)||new Date(); return String(d.getFullYear()%100).padStart(2,"0") + String(d.getMonth()+1).padStart(2,"0"); }
-function regionCode(r){ return r==="48 Region" ? "F" : "W"; }
+function regionCode(r){ return r==="48 Region" ? "L" : "W"; }   /* L: the 48 region (inside); W: the West Bank */
 function typeCode(t){ return t==="Partner" ? "P" : "D"; }
 /* Contact types: End User, Dealer, Partner and the company's own; each prices from one column. */
 function contactTypes(){ return (state.settings && state.settings.contactTypes) || [{name:"End User", basis:"End user", fixed:true},{name:"Dealer", basis:"Dealer", fixed:true},{name:"Partner", basis:"End user", fixed:true}]; }
