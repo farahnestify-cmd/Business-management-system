@@ -604,3 +604,9 @@ tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 tr.pj-deal td{background:var(--surface-2)}
 tr.pj-line td{background:var(--surface)}
 .pj-caret{display:inline-block; width:12px; color:var(--text-3)}
+
+/* A search box with its own list underneath (client picker). */
+.pick-list{position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:30; max-height:240px; overflow:auto;
+  background:var(--surface, #fff); border:1px solid var(--line-strong); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); padding:4px}
+.pick-item{padding:8px 10px; border-radius:6px; cursor:pointer; font-size:14px}
+.pick-item.on, .pick-item[data-pick]:hover{background:var(--chalk)}

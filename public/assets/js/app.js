@@ -5036,9 +5036,9 @@ function recordPayment(clientId, advance, keep){
     {html:
       '<div class="grid g2">'+
         '<div class="field"><label for="rp-client">Client</label><div style="display:flex; gap:6px">'+
-          '<input id="rp-client" list="rp-clients" autocomplete="off" placeholder="Type to search…" style="flex:1; min-width:0" value="'+esc(start ? start.name : "")+'"'+(advance?' disabled':'')+'>'+
-          (!advance && can("contacts",2) ? '<button class="btn sm" type="button" id="rp-new-client" style="flex:none; white-space:nowrap">+ New</button>' : '')+'</div>'+
-          '<datalist id="rp-clients">'+clients.map(function(c){ return '<option value="'+esc(c.name)+'">'; }).join("")+'</datalist></div>'+
+          '<div style="position:relative; flex:1; min-width:0"><input id="rp-client" autocomplete="off" placeholder="Type to search…" style="width:100%" value="'+esc(start ? start.name : "")+'"'+(advance?' disabled':'')+'>'+
+          '<div id="rp-client-list" class="pick-list" hidden></div></div>'+
+          (!advance && can("contacts",2) ? '<button class="btn sm" type="button" id="rp-new-client" style="flex:none; white-space:nowrap">+ New</button>' : '')+'</div></div>'+
         '<div class="field"><label for="rp-deal">For</label><select id="rp-deal"></select></div>'+
       '</div>'+
       '<div class="grid g2" id="rp-purpose-row"><div class="field"><label for="rp-purpose">What it is for</label><select id="rp-purpose">'+
@@ -5098,8 +5098,30 @@ function recordPayment(clientId, advance, keep){
     if($("rp-cheque")) $("rp-cheque").hidden = val("rp-method")!=="Cheque";
     $("rp-owed").textContent = deal ? "Still owed on this deal: "+money(txBalance(byId(state.transactions, deal)),2) : "";
   }
-  $("rp-client").addEventListener("input", fillDeals);
-  $("rp-client").addEventListener("change", fillDeals);
+  /* The client list opens under the box and narrows to names holding what is typed. */
+  var hi=0;
+  function showList(){
+    var q=val("rp-client").toLowerCase();
+    var hits=clients.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q)>=0; });
+    var box=$("rp-client-list");
+    if(hi>=hits.length) hi=0;
+    box.innerHTML = hits.length ? hits.map(function(c,i){
+      return '<div class="pick-item'+(i===hi?' on':'')+'" data-pick="'+c.id+'">'+esc(c.name)+' <span class="tiny faint">'+esc(c.type||"")+'</span></div>'; }).join("")
+      : '<div class="pick-item muted">No contact by that name'+(can("contacts",2) ? ' — use + New' : '')+'</div>';
+    box.hidden=false;
+    box.querySelectorAll("[data-pick]").forEach(function(d){ d.addEventListener("mousedown", function(e){ e.preventDefault(); pick(d.dataset.pick); }); });
+  }
+  function pick(id){ var c=clientById(id); if(c) $("rp-client").value=c.name; $("rp-client-list").hidden=true; fillDeals(); }
+  $("rp-client").addEventListener("focus", showList);
+  $("rp-client").addEventListener("click", showList);
+  $("rp-client").addEventListener("input", function(){ hi=0; showList(); fillDeals(); });
+  $("rp-client").addEventListener("blur", function(){ setTimeout(function(){ if($("rp-client-list")) $("rp-client-list").hidden=true; }, 120); });
+  $("rp-client").addEventListener("keydown", function(e){
+    var items=$("rp-client-list").querySelectorAll("[data-pick]");
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); if(!items.length) return; hi=(hi+(e.key==="ArrowDown"?1:-1)+items.length)%items.length; showList(); var on=$("rp-client-list").querySelector(".on"); if(on) on.scrollIntoView({block:"nearest"}); }
+    else if(e.key==="Enter"){ e.preventDefault(); if(items[hi]) pick(items[hi].dataset.pick); }
+    else if(e.key==="Escape"){ $("rp-client-list").hidden=true; }
+  });
   $("rp-deal").addEventListener("change", sync);
   if($("rp-method")) $("rp-method").addEventListener("change", sync);
   if(advance && advance.purpose) $("rp-purpose").value=advance.purpose;
@@ -5112,7 +5134,7 @@ function recordPayment(clientId, advance, keep){
   });
   if(keep) Object.keys(keep).forEach(function(id){ if($(id)) $(id).value=keep[id]; });
   fillDeals();
-  if(!start && !advance) $("rp-client").focus();
+  if(!start && !advance){ $("rp-client").focus(); showList(); }
 }
 $("pay-record").addEventListener("click", function(){ recordPayment(null); });
 function niceCeil(v){
