@@ -5028,14 +5028,17 @@ function renderClientPayments(){
   }); });
 }
 /* One form for every client payment. With "advance" given, the form only puts that kept payment on a deal. */
-function recordPayment(clientId, advance){
+function recordPayment(clientId, advance, keep){
   var clients=state.clients.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var start=clientById(clientId);
   var methods=["Cash","Bank Transfer","Cheque"];
   openForm(advance ? "Put a kept payment on a deal" : "Record a client payment", [
     {html:
       '<div class="grid g2">'+
-        '<div class="field"><label for="rp-client">Client</label><select id="rp-client"'+(advance?' disabled':'')+'><option value="">Choose a client…</option>'+
-          clients.map(function(c){ return '<option value="'+c.id+'"'+(String(c.id)===String(clientId)?' selected':'')+'>'+esc(c.name)+'</option>'; }).join("")+'</select></div>'+
+        '<div class="field"><label for="rp-client">Client</label><div style="display:flex; gap:6px">'+
+          '<input id="rp-client" list="rp-clients" autocomplete="off" placeholder="Type to search…" style="flex:1; min-width:0" value="'+esc(start ? start.name : "")+'"'+(advance?' disabled':'')+'>'+
+          (!advance && can("contacts",2) ? '<button class="btn sm" type="button" id="rp-new-client" style="flex:none; white-space:nowrap">+ New</button>' : '')+'</div>'+
+          '<datalist id="rp-clients">'+clients.map(function(c){ return '<option value="'+esc(c.name)+'">'; }).join("")+'</datalist></div>'+
         '<div class="field"><label for="rp-deal">For</label><select id="rp-deal"></select></div>'+
       '</div>'+
       '<div class="grid g2" id="rp-purpose-row"><div class="field"><label for="rp-purpose">What it is for</label><select id="rp-purpose">'+
@@ -5055,7 +5058,7 @@ function recordPayment(clientId, advance){
       '<div class="field"><label for="rp-note">Note</label><input id="rp-note" type="text" maxlength="255" placeholder="Optional"></div>')+
       '<p class="tiny" id="rp-owed" style="margin:4px 0 0"></p>'}
   ], function(){
-    var cid=val("rp-client"), deal=val("rp-deal");
+    var cid=pickedId(), deal=val("rp-deal");
     if(!cid){ toast("Choose the client", true); return false; }
     if(advance){
       if(!deal){ toast("Choose the deal to put it on", true); return false; }
@@ -5075,8 +5078,13 @@ function recordPayment(clientId, advance){
       send("POST", "advances", body, null, "Payment kept on the client's account");
     }
   });
+  function pickedId(){
+    var typed=val("rp-client").toLowerCase();
+    var c=clients.filter(function(x){ return x.name.trim().toLowerCase()===typed; })[0];
+    return c ? c.id : "";
+  }
   function fillDeals(){
-    var cid=val("rp-client");
+    var cid=pickedId();
     var deals=state.transactions.filter(function(t){ return String(t.clientId)===String(cid) && isLive(t) && t.status!=="Cancelled" && txBalance(t)>0.004; })
       .sort(function(a,b){ return b.id-a.id; });
     $("rp-deal").innerHTML = (advance ? '' : '<option value="">Not in the system yet — keep on the client\'s account</option>')+
@@ -5090,11 +5098,21 @@ function recordPayment(clientId, advance){
     if($("rp-cheque")) $("rp-cheque").hidden = val("rp-method")!=="Cheque";
     $("rp-owed").textContent = deal ? "Still owed on this deal: "+money(txBalance(byId(state.transactions, deal)),2) : "";
   }
+  $("rp-client").addEventListener("input", fillDeals);
   $("rp-client").addEventListener("change", fillDeals);
   $("rp-deal").addEventListener("change", sync);
   if($("rp-method")) $("rp-method").addEventListener("change", sync);
   if(advance && advance.purpose) $("rp-purpose").value=advance.purpose;
+  /* Not a contact yet: add one, then come back with what was typed kept. */
+  if($("rp-new-client")) $("rp-new-client").addEventListener("click", function(){
+    var kept={};
+    ["rp-purpose","rp-amount","rp-date","rp-method","rp-cq-no","rp-cq-bank","rp-cq-due","rp-note"].forEach(function(id){ if($(id)) kept[id]=$(id).value; });
+    var typed=pickedId() ? "" : val("rp-client");
+    editClient(null, function(newId){ recordPayment(newId, null, kept); }, typed ? {name:typed} : {});
+  });
+  if(keep) Object.keys(keep).forEach(function(id){ if($(id)) $(id).value=keep[id]; });
   fillDeals();
+  if(!start && !advance) $("rp-client").focus();
 }
 $("pay-record").addEventListener("click", function(){ recordPayment(null); });
 function niceCeil(v){
