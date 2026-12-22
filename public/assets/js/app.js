@@ -361,14 +361,14 @@ function shipmentLines(t, day){
   (state.deliveries||[]).forEach(function(d){
     if(d.transactionId!==t.id || d.type==="return" || d.date!==day) return;
     var li=byId(t.lineItems||[], d.lineId); if(!li) return;
-    if(!byLine[li.id]){ byLine[li.id]=Object.assign({}, li, {qty:0}); out.push(byLine[li.id]); }
+    if(!byLine[li.id]){ byLine[li.id]=Object.assign({}, li, {qty:0, ordered:num(li.qty), left:lineLeft(li)}); out.push(byLine[li.id]); }
     byLine[li.id].qty+=num(d.qty);
   });
   out.forEach(function(x){ if(x.kind==="combo" && coverById(x.coverId)) x.name=x.name+" · "+coverById(x.coverId).name; });
   (state.printJobs||[]).forEach(function(j){
     if(j.transactionId!==t.id || j.status!=="delivered" || j.deliveredOn!==day) return;
     var cv=coverById(j.readyCoverId || j.coverId);
-    out.push({id:"pj"+j.id, kind:"service", name:"Printed covers · "+(j.itemName||"")+(cv ? " · "+cv.name : "")+(j.room ? " · "+j.room : ""), qty:num(j.qty), unitPrice:0, serviceId:"pj"});
+    out.push({id:"pj"+j.id, kind:"service", name:"Printed covers · "+(j.itemName||"")+(cv ? " · "+cv.name : "")+(j.room ? " · "+j.room : ""), qty:num(j.qty), unitPrice:0, serviceId:"pj", ordered:null, left:null});
   });
   return out;
 }
@@ -2762,7 +2762,7 @@ function openDocIn(t, kind, updated){
   var merged=[], seen={};
   lines.forEach(function(li){
     /* Colours split a base line for the warehouse; the client's papers print it as one row. */
-    var key = li.kind==="service" ? null : (isWarranty ? [li.kind, li.productId||"", li.baseId||"", li.base2Id||""].join("|")
+    var key = li.kind==="service" || isShip ? null : (isWarranty ? [li.kind, li.productId||"", li.baseId||"", li.base2Id||""].join("|")
       : [li.kind, li.productId||"", li.baseId||"", li.base2Id||"", isNote ? (li.coverId||"") : (li.coverType || (coverById(li.coverId)||{}).line || li.coverId || ""), r2(li.unitPrice)].join("|"));
     if(key && seen[key]){ seen[key].qty=num(seen[key].qty)+num(li.qty); seen[key].deliveredQty=num(seen[key].deliveredQty)+num(li.deliveredQty); return; }
     var copy=Object.assign({}, li); merged.push(copy); if(key) seen[key]=copy;
@@ -2771,10 +2771,10 @@ function openDocIn(t, kind, updated){
   /* The Image column only appears when at least one line has a picture. */
   var withPics = lines.some(function(li){ return !!lineImage(li); });
   var code=txCur(t);
-  var cols = (isShip ? 3 : (isWarranty ? 4 : 5))+(withPics?1:0);
+  var cols = (isShip ? 5 : (isWarranty ? 4 : 5))+(withPics?1:0);
   var title = t.tableTitle ? '<tr class="d-ttl"><th colspan="'+cols+'">'+esc(t.tableTitle)+'</th></tr>' : '';
   var head = '<tr><th class="c">Item</th><th>Description</th>'+(withPics?'<th class="c">Image</th>':'')+
-    (isShip ? '<th class="c">Quantity</th>' : isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
+    (isShip ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>' : isNote ? '<th class="c">Ordered</th><th class="c">Delivered</th><th class="c">Still to come</th>'
       : (isWarranty ? '<th class="c">Quantity</th><th class="c">Covered until</th>'
       : '<th class="c">Quantity</th><th class="c">Unit Price ('+esc(code)+')</th><th class="c">Amount ('+esc(code)+')</th>'))+'</tr>';
   var rowList=lines.map(function(li, i){
@@ -2782,7 +2782,8 @@ function openDocIn(t, kind, updated){
     /* The warehouse needs the colour on the delivery note; the client's papers show the base's name. */
     var shown = li.name + (isNote && li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
     var start = '<td class="c">'+(i+1)+'</td><td>'+esc(shown)+'</td>'+pic;
-    if(isShip) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td></tr>';
+    /* This shipment: how many were ordered, how many went out now, and what is still to come. */
+    if(isShip) return '<tr>'+start+'<td class="c">'+(li.ordered==null ? '—' : li.ordered)+'</td><td class="c">'+num(li.qty)+'</td><td class="c">'+(li.left==null ? '—' : (li.left||'—'))+'</td></tr>';
     if(isNote) return '<tr>'+start+'<td class="c">'+num(li.qty)+'</td><td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(lineLeft(li)||"—")+'</td></tr>';
     if(isWarranty) return '<tr>'+start+'<td class="c">'+num(li.deliveredQty)+'</td><td class="c">'+(w.until ? fmtDate(w.until) : "—")+'</td></tr>';
     if(num(li.qty)===0) return '<tr class="opt">'+start+'<td class="c">optional</td><td class="c">'+docMoney(li.unitPrice)+'</td><td class="c">—</td></tr>';
