@@ -1062,6 +1062,14 @@ function buildQueue(){
         go:function(){ setView("sales"); openTx(t.id); }});
     }
   });
+  /* Everything still to deliver on a deal is now on the shelf: it can all go out. */
+  if(can("sales")) state.transactions.filter(function(t){ return isLive(t) && t.status==="Invoiced"; }).forEach(function(t){
+    var plan=deliveryPlan(t);
+    if(!plan.now.length || plan.later.length) return;
+    items.push({sev:"warn", area:"sales", title:"Everything for "+t.clientName+" is in stock — ready to deliver",
+      detail:t.refNo+" · "+listQty(plan.now), value:"",
+      go:function(){ setView("sales"); openTx(t.id); }});
+  });
   state.transactions.filter(isLive).forEach(function(t){
     (t.milestones||[]).forEach(function(m){
       if(m.paid || !m.dueDate) return;
