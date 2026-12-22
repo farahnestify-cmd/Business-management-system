@@ -347,31 +347,20 @@ function deliverReady(t, done){
 /* What a delivery would hand over, to check and adjust before it goes out. */
 function deliverPreview(t){
   var plan=deliveryPlan(t);
-  /* Every item not delivered yet: what is on the shelf can go now, the rest is shown as waiting. */
-  var rows=[];
-  (t.lineItems||[]).forEach(function(li){
-    var left=lineLeft(li); if(!left) return;
-    var ready=sum(plan.now.filter(function(x){ return x.li===li; }), function(x){ return x.qty; });
-    var name=li.name+(li.kind==="combo" && coverById(li.coverId) ? " · "+coverById(li.coverId).name : "");
-    var why = needsColour(li) ? "choose the cover colours first" : (ready<left ? (ready ? (left-ready)+" not in stock" : "not in stock") : "");
-    rows.push({li:li, name:name, left:left, max:ready, qty:ready, on:ready>0, why:why});
-  });
-  if(!rows.length){ toast("Everything on this deal has been delivered", true); return; }
-  if(!plan.now.length) toast("Nothing is in stock yet — here is what is still to deliver", true);
-  var COLS="grid-template-columns:1fr 84px 60px 60px 36px";
+  if(!plan.now.length){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }
+  var rows=plan.now.map(function(r){ return {li:r.li, name:r.name, max:r.qty, qty:r.qty, on:true}; });
   function draw(){
     var any=rows.some(function(r){ return r.on && num(r.qty)>0; });
-    $("dp-box").innerHTML='<div class="mrow" style="'+COLS+'; margin-bottom:4px"><span class="tiny muted">Item</span><span class="tiny muted">Deliver now</span><span class="tiny muted">In stock</span><span class="tiny muted">Still due</span><span></span></div>'+
+    $("dp-box").innerHTML='<div class="mrow" style="grid-template-columns:1fr 90px 70px 36px; margin-bottom:4px"><span class="tiny muted">Item</span><span class="tiny muted">Deliver</span><span class="tiny muted">Ready</span><span></span></div>'+
       rows.map(function(r, i){
-        var can=r.max>0;
-        return '<div class="mrow" style="'+COLS+'; margin-bottom:6px'+(r.on?'':'; opacity:.55')+'" data-i="'+i+'">'+
-          '<span>'+esc(r.name)+(r.why ? '<div class="tiny" style="color:var(--warn)">'+esc(r.why)+'</div>' : '')+'</span>'+
+        return '<div class="mrow" style="grid-template-columns:1fr 90px 70px 36px; margin-bottom:6px'+(r.on?'':'; opacity:.45')+'" data-i="'+i+'">'+
+          '<span>'+esc(r.name)+'</span>'+
           '<input data-f="qty" type="number" min="0" max="'+r.max+'" step="1" class="mono" value="'+(r.on?num(r.qty):0)+'"'+(r.on?'':' disabled')+'>'+
           '<span class="tiny muted mono">'+r.max+'</span>'+
-          '<span class="tiny mono">'+r.left+'</span>'+
-          (!can ? '<span></span>' : r.on ? '<button class="btn quiet sm" type="button" data-f="off" aria-label="Do not deliver this" title="Not now">×</button>'
+          (r.on ? '<button class="btn quiet sm" type="button" data-f="off" aria-label="Do not deliver this" title="Not now">×</button>'
                 : '<button class="btn quiet sm" type="button" data-f="on" aria-label="Deliver this" title="Put back">↺</button>')+'</div>';
       }).join("")+
+      (plan.later.length ? '<p class="tiny" style="color:var(--warn); margin:8px 0 0">Not in stock, keeps waiting: '+esc(listQty(plan.later))+'</p>' : '')+
       (any ? '' : '<p class="tiny" style="color:var(--warn); margin:8px 0 0">Nothing chosen to deliver.</p>');
     $("dp-box").querySelectorAll(".mrow[data-i]").forEach(function(row){
       var r=rows[Number(row.dataset.i)];
@@ -1509,7 +1498,7 @@ function openTxIn(id){
   document.querySelectorAll("#drawer-body .tx-acts-row").forEach(function(r){ if(!r.querySelector("button")) r.remove(); });
   $("drawer-body").querySelectorAll("[data-adv]").forEach(function(b){
     b.addEventListener("click", function(){
-      /* Deliver opens the list of everything still due, even when nothing is in stock yet. */
+      if(b.dataset.blocked){ toast("Nothing to deliver yet: none of the remaining items are in stock", true); return; }
       advance(t, b.dataset.adv);
     });
   });
