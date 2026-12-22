@@ -2684,7 +2684,7 @@ function docPaginate(rows, build, cls){
 }
 function docBrandBar(s){
   /* The nestify wordmark (without the ®) at the top left of the inside pages. */
-  return '<div class="d-bar"><img class="d-word-mark" src="'+BASE+'/assets/img/nestify-word.svg" alt="nestify">'+
+  return '<div class="d-bar"><img class="d-word-mark" src="'+BASE+'/assets/img/nestify-logo.svg" alt="nestify">'+
     '<span class="d-bar-r">'+esc(s.tagline||"")+'</span></div>';
 }
 function docFootBar(s, page, of){
@@ -2811,7 +2811,7 @@ function openDocIn(t, kind, updated){
     '<div class="d-top">'+
       /* The certificate carries the registered nestify wordmark. */
       '<div class="d-mark">'+(isWarranty ? '<img class="d-cert-mark" src="'+BASE+'/assets/img/nestify-mark.svg" alt="nestify">'
-        : (s.logo ? '<img class="d-logo-big" src="'+esc(s.logo)+'" alt="'+esc(s.name||"")+'">' : '<b>'+esc(s.name||"nestify")+'</b>'))+
+        : (s.logo ? '<img class="d-logo-big" src="'+esc(s.logo)+'" alt="'+esc(s.name||"")+'">' : '<img class="d-main-logo" src="'+BASE+'/assets/img/nestify-logo.svg" alt="nestify">'))+
         '<span>'+esc(s.tagline||"")+'</span></div>'+
       '<div class="d-kind"><div class="k">'+esc(updated ? "Updated quotation" : kind)+'</div><div class="r">'+esc(refMap[kind])+'</div>'+
         '<div class="dt">'+fmtDate(dateMap[kind]||todayISO())+'</div></div>'+

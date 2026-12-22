@@ -1,28 +1,33 @@
 /* SF Pro Display for documents: used when installed on the computer, or when its files are put
    in public/fonts (see public/fonts/README.txt). Apple does not allow it to be shipped with the app. */
+@font-face{font-family:'SF Pro Display'; font-weight:300; font-style:normal; src:local('SF Pro Display Light'), local('SFProDisplay-Light'), url('../../fonts/SF-Pro-Display-Light.otf') format('opentype')}
 @font-face{font-family:'SF Pro Display'; font-weight:400; font-style:normal; src:local('SF Pro Display'), local('SFProDisplay-Regular'), url('../../fonts/SF-Pro-Display-Regular.otf') format('opentype')}
 @font-face{font-family:'SF Pro Display'; font-weight:500; font-style:normal; src:local('SF Pro Display Medium'), local('SFProDisplay-Medium'), url('../../fonts/SF-Pro-Display-Medium.otf') format('opentype')}
 @font-face{font-family:'SF Pro Display'; font-weight:600; font-style:normal; src:local('SF Pro Display Semibold'), local('SFProDisplay-Semibold'), url('../../fonts/SF-Pro-Display-Semibold.otf') format('opentype')}
 @font-face{font-family:'SF Pro Display'; font-weight:700; font-style:normal; src:local('SF Pro Display Bold'), local('SFProDisplay-Bold'), url('../../fonts/SF-Pro-Display-Bold.otf') format('opentype')}
 /* ============================================================
    Nestify Desk — operations system
-   Palette: nestify — the wordmark's grey (#494A4B) on white and neutral greys; colour only for status
-   Type: Schibsted Grotesk (UI) + IBM Plex Mono (all figures)
+   Palette: nestify brand guidelines — Charcoal #1B1B1D, Warm White #F8F8F8, Stone Gray #D9D9D9,
+   Graphite #565656, Champagne #B6A48D; colour only for status
+   Type: SF Pro Display (Light, Regular, Medium, Semibold), figures with even widths
    ============================================================ */
 :root{
-  --chalk:#F1F1F1;
+  /* nestify brand guidelines 2026: Charcoal Black, Warm White, Stone Gray, Graphite, Champagne */
+  --chalk:#F8F8F8;          /* Warm White: the page */
   --paper:#FFFFFF;
-  --paper-2:#F7F7F7;
-  --paper-3:#EBEBEB;
-  --line:#E1E1E1;
-  --line-strong:#C8C8C9;
-  --ink:#1E1F20;
-  --ink-2:#5E5F61;
-  --ink-3:#8E8F91;
-  --accent:#494A4B;
-  --accent-2:#5C5D5F;
-  --accent-ink:#FFFFFF;
-  --accent-wash:#EDEDED;
+  --paper-2:#F3F3F2;
+  --paper-3:#EAEAE9;
+  --line:#E6E6E5;
+  --line-strong:#D9D9D9;    /* Stone Gray */
+  --ink:#1B1B1D;            /* Charcoal Black */
+  --ink-2:#565656;          /* Graphite */
+  --ink-3:#8C8C8C;
+  --accent:#1B1B1D;
+  --accent-2:#333336;
+  --accent-ink:#F8F8F8;
+  --accent-wash:#EFEDEA;
+  --champagne:#B6A48D;      /* the quiet accent: marks, focus, the thin rule on papers */
+  --bronze:#6E6658;         /* Olive Bronze */
   --good:#2F6B4F;   --good-wash:#E3EDE6;
   --warn:#8E5B15;   --warn-wash:#F4E9D9;
   --bad:#A3352C;    --bad-wash:#F6E2DF;
@@ -37,22 +42,22 @@
   --text-3:var(--ink-3);
 
   --rail-w:238px;
-  --gutter:34px;
+  --gutter:36px;
   --radius:6px;
   --radius-lg:10px;
-  --lift:0 1px 1px rgba(30,31,32,.03), 0 8px 24px -14px rgba(30,31,32,.22);
+  --lift:0 1px 1px rgba(27,27,29,.02), 0 10px 28px -18px rgba(27,27,29,.18);
 
-  --f-ui:'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --f-mono:'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  /* Printed documents: SF Pro Display where the computer has it, else the closest system font. */
+  /* SF Pro Display everywhere (the brand's typeface), the closest system font where it is missing. */
   --f-doc:'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --f-ui:var(--f-doc);
+  --f-mono:var(--f-doc);
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --chalk:#101011; --paper:#18191A; --paper-2:#1D1E1F; --paper-3:#262728;
-    --line:#2B2C2D; --line-strong:#3D3E40;
-    --ink:#ECECEC; --ink-2:#A1A2A4; --ink-3:#717274;
-    --accent:#E9E9E9; --accent-2:#FFFFFF; --accent-ink:#161718; --accent-wash:#262728;
+    --chalk:#1B1B1D; --paper:#222224; --paper-2:#28282B; --paper-3:#303033;
+    --line:#333336; --line-strong:#47474B;
+    --ink:#F8F8F8; --ink-2:#B9B9B9; --ink-3:#8C8C8C;
+    --accent:#F8F8F8; --accent-2:#FFFFFF; --accent-ink:#1B1B1D; --accent-wash:#2E2D2B;
     --good:#69B189; --good-wash:#1A2A21;
     --warn:#D19A4E; --warn-wash:#2C2317;
     --bad:#DE8177;  --bad-wash:#2E1D1A;
@@ -61,10 +66,10 @@
   }
 }
 :root[data-theme="dark"]{
-  --chalk:#101011; --paper:#18191A; --paper-2:#1D1E1F; --paper-3:#262728;
-  --line:#2B2C2D; --line-strong:#3D3E40;
-  --ink:#ECECEC; --ink-2:#A1A2A4; --ink-3:#717274;
-  --accent:#E9E9E9; --accent-2:#FFFFFF; --accent-ink:#161718; --accent-wash:#262728;
+  --chalk:#1B1B1D; --paper:#222224; --paper-2:#28282B; --paper-3:#303033;
+  --line:#333336; --line-strong:#47474B;
+  --ink:#F8F8F8; --ink-2:#B9B9B9; --ink-3:#8C8C8C;
+  --accent:#F8F8F8; --accent-2:#FFFFFF; --accent-ink:#1B1B1D; --accent-wash:#2E2D2B;
   --good:#69B189; --good-wash:#1A2A21;
   --warn:#D19A4E; --warn-wash:#2C2317;
   --bad:#DE8177;  --bad-wash:#2E1D1A;
@@ -82,11 +87,13 @@ h1,h2,h3,h4{margin:0; font-weight:600; text-wrap:balance; letter-spacing:-0.012e
 p{margin:0}
 button{font-family:inherit; color:inherit}
 a{color:inherit}
-:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:3px}
+:focus-visible{outline:2px solid var(--champagne); outline-offset:2px; border-radius:3px}
+/* The box being typed in: a thin champagne edge. */
+input:focus, select:focus, textarea:focus{outline:none; border-color:var(--champagne); box-shadow:0 0 0 3px rgba(182,164,141,.18)}
 @media (prefers-reduced-motion: reduce){ *{animation:none!important; transition:none!important} }
 
-.mono{font-family:var(--f-mono); font-variant-numeric:tabular-nums; letter-spacing:-0.02em}
-.num{text-align:right; font-family:var(--f-mono); font-variant-numeric:tabular-nums; letter-spacing:-0.02em; white-space:nowrap}
+.mono{font-family:var(--f-mono); font-variant-numeric:tabular-nums; letter-spacing:0}
+.num{text-align:right; font-family:var(--f-mono); font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap}
 .eyebrow{font-size:10px; font-weight:600; letter-spacing:.13em; text-transform:uppercase; color:var(--text-3)}
 .muted{color:var(--text-2)}
 .faint{color:var(--text-3)}
@@ -111,7 +118,7 @@ a{color:inherit}
 }
 .nav-btn:hover{background:var(--surface-2); color:var(--text)}
 .nav-btn[aria-current="true"]{background:var(--accent-wash); color:var(--text); font-weight:600}
-.nav-btn svg{width:15px; height:15px; flex:none; stroke:currentColor; fill:none; stroke-width:1.6; opacity:.85}
+.nav-btn svg{width:16px; height:16px; flex:none; stroke:currentColor; fill:none; stroke-width:1.1; stroke-linecap:round; stroke-linejoin:round; opacity:.9}
 .nav-count{margin-left:auto; font-family:var(--f-mono); font-size:10.5px; color:var(--bad); font-weight:600}
 .rail-foot{margin-top:auto; display:flex; flex-direction:column; gap:10px; padding:14px 12px 0; border-top:1px solid var(--line)}
 .rail-foot .row{display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-3)}
@@ -133,7 +140,7 @@ a{color:inherit}
   border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--text);
 }
 #search::placeholder{color:var(--text-3)}
-#search-wrap svg{position:absolute; left:10px; top:50%; transform:translateY(-50%); width:14px; height:14px; stroke:var(--text-3); fill:none; stroke-width:1.7}
+#search-wrap svg{position:absolute; left:10px; top:50%; transform:translateY(-50%); width:14px; height:14px; stroke:var(--text-3); fill:none; stroke-width:1.2}
 main{padding:28px var(--gutter) 72px; max-width:1300px; width:100%}
 .view{display:flex; flex-direction:column; gap:26px}
 .view[hidden]{display:none}
@@ -211,7 +218,7 @@ tbody tr.clickable:hover{background:var(--surface-2)}
 /* The last record you added or changed in this list. */
 tbody tr.recent, tbody tr.recent:hover{background:var(--surface-2)}
 tbody tr.recent > td{box-shadow:inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
-tbody tr.recent > td:first-child{box-shadow:inset 3px 0 0 var(--accent), inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
+tbody tr.recent > td:first-child{box-shadow:inset 3px 0 0 var(--champagne), inset 0 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong)}
 tbody td.strong{font-weight:600}
 .empty td{color:var(--text-3); text-align:center; padding:34px 18px; font-size:13px}
 .empty-block{padding:34px 22px; text-align:center; color:var(--text-3); font-size:13px}
@@ -241,7 +248,7 @@ tbody td.strong{font-weight:600}
 .btn.danger:hover{background:var(--bad-wash)}
 .btn.sm{padding:5px 10px; font-size:12px}
 .btn:disabled{opacity:.45; cursor:not-allowed}
-.btn svg{width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:1.8}
+.btn svg{width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:1.3}
 
 /* Segmented control */
 .segmented{display:inline-flex; padding:2px; gap:2px; background:var(--surface-3); border-radius:var(--radius); flex-wrap:wrap}
@@ -368,7 +375,7 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 .p-item .mono{color:var(--text-2); font-size:12px}
 
 /* ---------------- Printable documents ---------------- */
-#doc{background:#FFFFFF; color:#1E1F20; font-size:14.5px; font-family:var(--f-doc)}
+#doc{background:#FFFFFF; color:#1B1B1D; font-size:14.5px; font-family:var(--f-doc)}
 /* Numbers in documents use the same font, with even-width digits. */
 #doc .d-kind .r, #doc .d-kind .dt, #doc tbody td.num, #doc .d-tot .r span:last-child, #doc .mono, #doc .num{font-family:var(--f-doc); font-variant-numeric:tabular-nums; letter-spacing:0}
 /* One .d-page is one page of the PDF; on screen they simply stack. */
@@ -391,15 +398,15 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc .d-bar-r{font-size:12px; letter-spacing:.01em; color:#8E8F91}
 #doc .d-cont{font-size:11px; color:#8E8F91; letter-spacing:.04em; margin-bottom:12px}
 #doc .d-footbar{display:flex; justify-content:space-between; padding:14px 48px 20px; border-top:1px solid #E6E6E6; font-size:10.5px; color:#8E8F91; letter-spacing:.04em}
-#doc .d-cover{height:100%; min-height:520px; background:#FFFFFF; color:#1E1F20;
+#doc .d-cover{height:100%; min-height:520px; background:#FFFFFF; color:#1B1B1D;
   display:flex; flex-direction:column; justify-content:space-between; padding:150px 46px 70px; box-sizing:border-box}
 #doc .d-cover-top{display:flex; justify-content:space-between; font-size:11.5px; font-weight:600; line-height:1.7; color:#3D3E40}
 #doc .d-cover-top .r{text-align:right}
 #doc .d-cover-mid{display:flex; flex-direction:column; align-items:center; text-align:center; padding:40px 0}
 #doc .d-cover-mid img{max-width:62%; max-height:150px; object-fit:contain; display:block}
 #doc .d-cover-word{font-size:84px; font-weight:400; letter-spacing:-0.02em; line-height:1; color:#45484B}
-#doc .d-cover-tag{margin-top:34px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#1E1F20}
-#doc .d-cover-foot{text-align:center; font-size:17px; color:#6C6D6F}
+#doc .d-cover-tag{margin-top:34px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#1B1B1D}
+#doc .d-cover-foot{text-align:center; font-size:17px; color:#565656}
 #doc .d-opening{display:flex; flex-direction:column}
 #doc .d-opening-pic{flex:1; display:flex; align-items:center; justify-content:center; padding:60px 0 20px}
 #doc .d-opening-pic img{width:82%; max-height:460px; object-fit:contain; display:block; margin:0 auto}
@@ -413,47 +420,47 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 /* On the branded pages the bar is the letterhead, so the sheet's own wordmark and contact strip would repeat it. */
 #doc .d-page-bar .d-mark, #doc .d-page-bar .d-foot{display:none}
 #doc .d-page-bar .d-top{justify-content:flex-end; padding-bottom:16px}
-#doc .d-intro{font-size:14.5px; font-weight:600; line-height:1.75; color:#1E1F20; margin:0; white-space:pre-wrap; text-align:justify}
-#doc .d-bullets{margin:40px 0 0; padding-left:18px; font-size:12.5px; font-weight:500; line-height:2; color:#1E1F20}
+#doc .d-intro{font-size:14.5px; font-weight:600; line-height:1.75; color:#1B1B1D; margin:0; white-space:pre-wrap; text-align:justify}
+#doc .d-bullets{margin:40px 0 0; padding-left:18px; font-size:12.5px; font-weight:500; line-height:2; color:#1B1B1D}
 .brand-box{display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-height:44px}
 .brand-box img{max-height:44px; max-width:180px; object-fit:contain; border:1px solid var(--line); border-radius:var(--radius); background:#fff; padding:4px}
-#doc .d-top{display:flex; justify-content:space-between; align-items:flex-start; gap:24px; padding-bottom:20px; border-bottom:1.5px solid #1E1F20}
+#doc .d-top{display:flex; justify-content:space-between; align-items:flex-start; gap:24px; padding-bottom:20px; border-bottom:1px solid #B6A48D}
 #doc .d-mark b{display:block; font-size:24px; font-weight:500; letter-spacing:-0.01em; color:#45484B}
-#doc .d-mark span{display:block; font-size:12px; letter-spacing:.01em; color:#6C6D6F; margin-top:5px}
+#doc .d-mark span{display:block; font-size:12px; letter-spacing:.01em; color:#565656; margin-top:5px}
 #doc .d-kind{text-align:right}
-#doc .d-kind .k{font-size:11.5px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#6C6D6F}
+#doc .d-kind .k{font-size:11.5px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#565656}
 #doc .d-kind .r{font-family:var(--f-mono); font-size:20px; font-weight:500; letter-spacing:-0.02em; margin-top:4px}
-#doc .d-kind .dt{font-size:12px; color:#6C6D6F; margin-top:3px; font-family:var(--f-mono)}
+#doc .d-kind .dt{font-size:12px; color:#565656; margin-top:3px; font-family:var(--f-mono)}
 #doc .d-meta{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:22px}
 #doc .d-meta .k{font-size:10px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:#8E8F91; margin-bottom:4px}
 #doc .d-meta .v{font-size:14px}
 #doc table{margin-top:26px; font-size:14px; width:100%; border-collapse:collapse}
-#doc thead th{background:transparent; color:#8E8F91; border-bottom:1px solid #1E1F20; padding:7px 0; font-size:10px; letter-spacing:.13em}
+#doc thead th{background:transparent; color:#8E8F91; border-bottom:1px solid #1B1B1D; padding:7px 0; font-size:10px; letter-spacing:.13em}
 #doc thead th.num,#doc td.num{text-align:right}
-#doc tbody td{border-bottom:1px solid #E6E6E6; padding:9px 0; color:#1E1F20}
+#doc tbody td{border-bottom:1px solid #E6E6E6; padding:9px 0; color:#1B1B1D}
 #doc tbody td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 #doc .d-tot{margin:14px 0 0 auto; width:270px; display:flex; flex-direction:column; gap:6px}
 #doc .d-tot .r{display:flex; justify-content:space-between; font-size:14px}
 #doc .d-tot .r span:last-child{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
-#doc .d-tot .r.g{font-size:17px; font-weight:600; border-top:1px solid #1E1F20; padding-top:8px; margin-top:4px}
+#doc .d-tot .r.g{font-size:17px; font-weight:600; border-top:1px solid #1B1B1D; padding-top:8px; margin-top:4px}
 /* The items table on printed documents: a grey heading row, ruled lines, centred figures. */
 /* Only a line under each row: no frame and no lines down the sides. */
 #doc table.d-items{font-size:12px; border:none}
 #doc table.d-items th, #doc table.d-items td{padding:8px 8px; border-bottom:1px solid #DCDCDC; vertical-align:middle; text-align:left}
 #doc table.d-items .c{text-align:center}
-#doc table.d-items thead th{color:#1E1F20; font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; border-bottom:1px solid #9A9A9A; background:#FFFFFF}
+#doc table.d-items thead th{color:#1B1B1D; font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; border-bottom:1px solid #9A9A9A; background:#FFFFFF}
 #doc table.d-items tr.d-ttl th{background:#E4E4E4; text-align:center; font-size:14px; font-weight:500; padding:10px 8px; border-bottom:1px solid #CFCFCF}
 #doc table.d-items td:nth-child(2){font-weight:500}
 #doc table.d-items td.pic{padding:4px 6px}
 #doc table.d-items td.pic img{height:30px; width:auto; max-width:80px; object-fit:contain; display:inline-block; vertical-align:middle}
-#doc table.d-items tr.opt td{font-style:italic; color:#6C6D6F}
+#doc table.d-items tr.opt td{font-style:italic; color:#565656}
 #doc table.d-tot2{width:62%; margin:0 0 0 auto; font-size:12px; border:none}
 #doc table.d-tot2 td{padding:9px 10px; border-bottom:1px solid #DCDCDC; font-weight:500}
 #doc table.d-tot2 td.c{text-align:center; width:38%}
 #doc table.d-tot2 tr.g td{font-weight:700; font-size:13px}
-#doc .d-note{margin-top:0; padding-top:14px; border-top:1px solid #E6E6E6; font-size:12px; color:#6C6D6F; line-height:1.6; white-space:pre-wrap}
+#doc .d-note{margin-top:0; padding-top:14px; border-top:1px solid #E6E6E6; font-size:12px; color:#565656; line-height:1.6; white-space:pre-wrap}
 #doc .d-sign{display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:38px}
-#doc .d-sign div{border-top:1px solid #1E1F20; padding-top:7px; font-size:11px; letter-spacing:.11em; text-transform:uppercase; color:#6C6D6F}
+#doc .d-sign div{border-top:1px solid #1B1B1D; padding-top:7px; font-size:11px; letter-spacing:.11em; text-transform:uppercase; color:#565656}
 #doc .d-foot{margin-top:26px; display:flex; justify-content:space-between; font-size:11px; color:#8E8F91; letter-spacing:.04em}
 #doc-sheet{max-width:760px}
 #doc-sheet .doc-head{flex-wrap:wrap; row-gap:12px}
@@ -522,12 +529,12 @@ html:not([data-role="owner"]) .c-cost{display:none!important}
 @media (max-width:1000px){ #rep-figs{grid-template-columns:repeat(2,1fr)} }
 /* Notification bell */
 .hist{padding:6px 7px; margin-right:2px}
-.hist svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round}
+.hist svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.15; stroke-linecap:round; stroke-linejoin:round}
 .hist:disabled{opacity:.35; cursor:default}
 #bell{position:relative; padding:6px 8px; margin-right:6px}
 #attn{position:relative; padding:6px 8px; margin-right:2px}
-#attn svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
-#bell svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5}
+#attn svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.1; stroke-linecap:round; stroke-linejoin:round}
+#bell svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.1}
 .bell-count{position:absolute; top:-2px; right:-2px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#C0392B; color:#fff; font-size:10.5px; font-weight:700; line-height:18px; text-align:center}
 .mrow-c{grid-template-columns:1fr 80px 36px; margin-bottom:6px}
 #doc table.d-items td.pic img + img{margin-left:3px}
@@ -551,22 +558,23 @@ tr.drop-after td{box-shadow:inset 0 -2px 0 var(--text)}
 tfoot td{padding:11px 18px; border-top:1px solid var(--line-strong); font-weight:600}
 tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 
-/* nestify's own colours: the grey of the wordmark on white (light in dark mode) */
-:root{--brand:#494A4B; --brand-ink:#FFFFFF; --brand-wash:#EDEDED}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--brand:#E9E9E9; --brand-ink:#161718; --brand-wash:#2A2B2C} }
-:root[data-theme="dark"]{--brand:#E9E9E9; --brand-ink:#161718; --brand-wash:#2A2B2C}
+/* nestify's own colours: Charcoal on Warm White (Warm White on Charcoal in dark mode) */
+:root{--brand:#1B1B1D; --brand-ink:#F8F8F8; --brand-wash:#EFEDEA; --logo:url("../img/nestify-logo.svg")}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--brand:#F8F8F8; --brand-ink:#1B1B1D; --brand-wash:#2E2D2B; --logo:url("../img/nestify-logo-dark.svg")} }
+:root[data-theme="dark"]{--brand:#F8F8F8; --brand-ink:#1B1B1D; --brand-wash:#2E2D2B; --logo:url("../img/nestify-logo-dark.svg")}
 .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 
 /* The nestify wordmark, drawn in the brand grey through the logo's own shape. */
-.home-mark, .rail-mark{background:var(--brand); -webkit-mask:url("../img/nestify-mark.svg") no-repeat left center/contain; mask:url("../img/nestify-mark.svg") no-repeat left center/contain}
-.rail-mark{width:112px; aspect-ratio:338.72/119.72; margin-left:2px}
+/* The main logo: nest in charcoal, ify in grey (light on charcoal in dark mode). */
+.home-mark, .rail-mark{background:var(--logo) no-repeat left center/contain}
+.rail-mark{width:104px; aspect-ratio:301.96/100.12; margin-left:2px}
 .auth-mark{width:140px; margin-bottom:4px}
 @media (max-width:900px){ .rail-mark{width:84px} }
 
 /* Today: the nestify mark and a tile for every page */
 .home-hero{display:flex; flex-direction:column; align-items:center; gap:10px; padding:34px 0 30px}
 /* The word sits on the centre line; the ® hangs to its right. */
-.home-mark{width:226px; aspect-ratio:338.72/119.72; margin-left:24px; -webkit-mask-position:center; mask-position:center}
+.home-mark{width:220px; aspect-ratio:301.96/100.12; background-position:center}
 .home-greet{margin:0; font-size:13px; color:var(--text-2)}
 .home-grid{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; max-width:1040px; margin:0 auto}
 @media (max-width:1100px){ .home-grid{grid-template-columns:repeat(3, minmax(0,1fr))} }
@@ -574,21 +582,24 @@ tfoot td.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums}
 .home-tile{display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; padding:22px 18px 18px; min-height:178px;
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); color:var(--text); cursor:pointer; font:inherit;
   transition:border-color .15s, box-shadow .15s, transform .15s}
-.home-tile:hover{border-color:var(--brand); box-shadow:var(--lift); transform:translateY(-1px)}
-.home-tile:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
-.home-icon{display:grid; place-items:center; width:42px; height:42px; margin-bottom:10px; border-radius:50%; background:var(--brand); color:var(--brand-ink)}
-.home-icon svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
-.home-title{font-size:15px; font-weight:600; color:var(--brand)}
+.home-tile:hover{border-color:var(--champagne); box-shadow:var(--lift); transform:translateY(-1px)}
+.home-tile:focus-visible{outline:2px solid var(--champagne); outline-offset:2px}
+/* Ultra-thin line icons in a fine ring, as in the brand's iconography. */
+.home-icon{display:grid; place-items:center; width:46px; height:46px; margin-bottom:10px; border-radius:50%; background:transparent; border:1px solid var(--line-strong); color:var(--brand)}
+.home-tile:hover .home-icon{border-color:var(--champagne)}
+.home-icon svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.1; stroke-linecap:round; stroke-linejoin:round}
+.home-title{font-size:15px; font-weight:500; color:var(--brand)}
 .home-sub{font-size:12.5px; color:var(--text-2); line-height:1.4}
 .home-hint{margin-top:auto; padding:3px 10px; border-radius:999px; background:var(--brand-wash); font-size:12px; font-weight:600; color:var(--brand)}
 
 /* Warranty certificate: the period it covers, set apart */
-#doc .d-warranty{display:flex; gap:0; margin:4px 0 26px; border:1px solid #1E1F20; border-radius:4px}
+#doc .d-warranty{display:flex; gap:0; margin:4px 0 26px; border:1px solid #1B1B1D; border-radius:4px}
 #doc .d-warranty > div{flex:1; padding:12px 16px; display:flex; flex-direction:column; gap:3px}
-#doc .d-warranty > div + div{border-left:1px solid #1E1F20}
-#doc .d-warranty span{font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#6C6D6F}
+#doc .d-warranty > div + div{border-left:1px solid #1B1B1D}
+#doc .d-warranty span{font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#565656}
 #doc .d-warranty b{font-size:18px; font-weight:600}
 #doc .d-cert-mark{width:128px; height:auto; display:block; margin-bottom:6px}
+#doc .d-main-logo{width:120px; height:auto; display:block; margin-bottom:6px}
 /* Printing: a row per deal, its lines under it */
 tr.pj-deal td{background:var(--surface-2)}
 tr.pj-line td{background:var(--surface)}
