@@ -754,7 +754,9 @@
       <div class="grid g5">
         <div class="field"><label for="of-client">Client</label><div style="display:flex; gap:6px">
           <select id="of-sal" style="width:78px; flex:none" aria-label="Title" title="How the offer addresses the client"><option value="">—</option><option>Mr.</option><option>Mrs.</option><option>Ms.</option></select>
-          <select id="of-client" style="flex:1; min-width:0"></select></div></div>
+          <select id="of-client" hidden></select>
+          <div style="position:relative; flex:1; min-width:0"><input id="of-client-q" autocomplete="off" placeholder="Type to search…" style="width:100%" aria-label="Client">
+          <div id="of-client-list" class="pick-list" style="right:auto; min-width:280px" hidden></div></div></div></div>
         <div class="field"><label for="of-region">Region</label><select id="of-region"><option value="West Bank">West Bank</option><option value="48 Region">48 Region</option></select></div>
         <div class="field"><label for="of-date">Date</label><input id="of-date" type="date" class="mono"></div>
         <div class="field"><label for="of-cur">Quote in</label><div style="display:flex; gap:6px"><select id="of-cur" style="flex:1"></select>

@@ -1738,6 +1738,8 @@ function openComposer(tx, mode){
     if(kept && window.confirm("You have an offer that was never saved (from "+fmtDate(String(kept.savedAt).slice(0,10))+").\n\nOK to carry on with it, Cancel to start this one fresh.")) restoreDraft(kept);
     else if(kept) clearDraft();
   }
+  /* No client yet: the client box opens with its list, ready to type. */
+  if(!src) setTimeout(function(){ if(!$("composer").hidden && !$("of-client").value) $("of-client-q").focus(); }, 60);
 }
 function setRadio(name, value){
   document.querySelectorAll('input[name="'+name+'"]').forEach(function(r){ r.checked = r.value===value; });
@@ -2206,6 +2208,46 @@ $("of-ctype-all").addEventListener("change", function(){
   renderComposer();
   toast("Cover type "+code+" on every base");
 });
+/* The client box: a list under it that narrows to names holding what is typed; picking one sets the hidden select. */
+(function(){
+  var q=$("of-client-q"), box=$("of-client-list"), sel=$("of-client"), hi=0;
+  function items(){
+    var t=q.value.trim().toLowerCase();
+    return state.clients.slice().sort(function(a,b){ return a.name.localeCompare(b.name); })
+      .filter(function(c){ return !t || c.name.toLowerCase().indexOf(t)>=0; })
+      .filter(function(c){ return sel.querySelector('option[value="'+c.id+'"]'); });
+  }
+  function show(){
+    var hits=items(), mayAdd=!!sel.querySelector('option[value="__new"]');
+    var rows=hits.map(function(c){ return {id:c.id, html:esc(c.name)+' <span class="tiny faint">'+esc(c.type||"")+'</span>'}; });
+    if(mayAdd) rows.push({id:"__new", html:'<strong>+ New contact…</strong>'});
+    if(hi>=rows.length) hi=0;
+    box.innerHTML=(hits.length ? '' : '<div class="pick-item muted">No contact by that name'+(mayAdd ? ' — use + New' : '')+'</div>')+
+      rows.map(function(r,i){ return '<div class="pick-item'+(i===hi?' on':'')+'" data-pick="'+r.id+'">'+r.html+'</div>'; }).join("");
+    box.hidden=false;
+    box.querySelectorAll("[data-pick]").forEach(function(d){ d.addEventListener("mousedown", function(e){ e.preventDefault(); pick(d.dataset.pick); }); });
+  }
+  function pick(id){
+    box.hidden=true;
+    if(id!=="__new"){ var c=clientById(id); q.value=c ? c.name : ""; }
+    sel.value=id; sel.dispatchEvent(new Event("change"));
+    if(id!=="__new") q.blur();
+  }
+  q.addEventListener("focus", function(){ q.select(); show(); });
+  q.addEventListener("click", show);
+  q.addEventListener("input", function(){ hi=0; show(); });
+  q.addEventListener("blur", function(){ setTimeout(function(){
+    box.hidden=true;
+    var c=clientById(sel.value); q.value = c ? c.name : "";   /* typed but not picked: back to the chosen client */
+  }, 150); });
+  q.addEventListener("keydown", function(e){
+    var its=box.querySelectorAll("[data-pick]");
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); if(box.hidden){ show(); return; } if(!its.length) return;
+      hi=(hi+(e.key==="ArrowDown"?1:-1)+its.length)%its.length; show(); var on=box.querySelector(".on"); if(on) on.scrollIntoView({block:"nearest"}); }
+    else if(e.key==="Enter"){ e.preventDefault(); if(its[hi]) pick(its[hi].dataset.pick); }
+    else if(e.key==="Escape"){ box.hidden=true; }
+  });
+})();
 $("of-add").addEventListener("click", function(){
   state.offer.lines.push(blankLine());
   renderComposer();
@@ -2351,6 +2393,7 @@ function renderComposerIn(){
   }).join("")+(can("contacts",2) ? '<option value="__new">+ New contact…</option>' : '');
   if(keep && keep!=="__new") sel.value=keep;
   sel.dataset.was=sel.value;
+  if(document.activeElement!==$("of-client-q")){ var cc=clientById(sel.value); $("of-client-q").value = cc ? cc.name : ""; }
 
   var ym=yymmOf(ctx.date);
   /* An edited quotation keeps its month and counter; only the region/type letters can change. */
