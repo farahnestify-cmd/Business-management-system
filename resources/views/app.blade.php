@@ -442,17 +442,13 @@
         <div id="money-pane-cheques" hidden>
           <div class="section">
             <div class="section-head">
-              <div><h2>Cheque book</h2><p class="sub">Every cheque clients gave: deposit it when its day comes, then mark it cleared, or bounced. A bounced cheque goes back on what the client owes.</p></div>
+              <div><h2>Cheque book</h2><p class="sub">Every cheque clients gave: in hand until it is deposited at the bank.</p></div>
               <div class="segmented" id="cheque-filter">
-                <button type="button" data-f="open" aria-pressed="true">Not cleared</button>
-                <button type="button" data-f="received">In hand</button>
+                <button type="button" data-f="received" aria-pressed="true">In hand</button>
                 <button type="button" data-f="deposited">Deposited</button>
-                <button type="button" data-f="cleared">Cleared</button>
-                <button type="button" data-f="bounced">Bounced</button>
                 <button type="button" data-f="all">All</button>
               </div>
             </div>
-            <div class="figures three" id="cheque-figs" style="margin-bottom:14px"></div>
             <div class="panel"><div class="table-wrap"><table>
               <thead><tr><th>Can be cashed</th><th>Client</th><th>Cheque</th><th class="num">Amount</th><th>Stands</th><th></th></tr></thead>
               <tbody id="cheque-body"></tbody>

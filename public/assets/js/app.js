@@ -4965,10 +4965,11 @@ function chequeForm(p, t){
              {id:"cq-bank", label:"Bank", value:p.chequeBank||""},
              {id:"cq-due", label:"Can be cashed on", type:"date", value:p.chequeDue||""}]},
     canMove ? {fields:[{id:"cq-status", label:"Where it stands", type:"select", value:p.chequeStatus||"received",
-      options:[{value:"received",label:"In hand"},{value:"deposited",label:"Deposited at the bank"},{value:"cleared",label:"Cleared — the money is in"},{value:"bounced",label:"Bounced — the client owes it again"}]}]} : null,
+      options:[{value:"received",label:"In hand"},{value:"deposited",label:"Deposited at the bank"}]
+        .concat(p.chequeStatus==="cleared" ? [{value:"cleared",label:"Cleared"}] : []).concat(p.chequeStatus==="bounced" ? [{value:"bounced",label:"Bounced"}] : [])}]} : null,
     {html:bankList()},
     {note:"Received "+fmtDate(p.date)+" for "+t.refNo+(p.chequeStatusDate && p.chequeStatus && p.chequeStatus!=="received" ? " · "+CHEQUE_LABEL[p.chequeStatus].toLowerCase()+" on "+fmtDate(p.chequeStatusDate) : "")+
-      ". A bounced cheque no longer counts as paid, so the balance comes back on the deal."}
+      "."}
   ].filter(Boolean), function(){
     var data={chequeNo:val("cq-no")||null, chequeBank:val("cq-bank")||null, chequeDue:val("cq-due")||null};
     if(canMove) data.status=val("cq-status");
@@ -4978,22 +4979,14 @@ function chequeForm(p, t){
   $("cq-bank").setAttribute("list","cq-banks");
   if(!editable) formReadOnly();
 }
-var chequeF="open";
+var chequeF="received";
 function renderCheques(){
   var all=sortBy(allCheques(), function(c){ return c.p.chequeDue || c.p.date || ""; });
-  var open=all.filter(function(c){ var s=c.p.chequeStatus||"received"; return s==="received" || s==="deposited"; });
-  var soon=open.filter(function(c){ var d=c.p.chequeDue; return (c.p.chequeStatus||"received")==="received" && d && daysSince(d)>=-7; });
-  var bounced=all.filter(function(c){ return c.p.chequeStatus==="bounced"; });
-  var base=function(list){ return sum(list, function(c){ return toBase(c.t, c.p.amount); }); };
-  $("cheque-figs").innerHTML=
-    figure("Not cleared yet", money0(base(open))+' <span class="tiny faint">· '+open.length+'</span>')+
-    figure("To deposit within a week", money0(base(soon))+' <span class="tiny faint">· '+soon.length+'</span>')+
-    figure("Bounced", money0(base(bounced))+' <span class="tiny faint">· '+bounced.length+'</span>');
   var rows=all.filter(function(c){
     var s=c.p.chequeStatus||"received";
-    return chequeF==="all" || (chequeF==="open" ? (s==="received" || s==="deposited") : s===chequeF);
+    return chequeF==="all" || s===chequeF;
   });
-  if(chequeF!=="open") rows=rows.reverse();
+  if(chequeF!=="received") rows=rows.reverse();
   $("cheque-body").innerHTML = rows.length ? rows.map(function(c){
     var p=c.p, t=c.t, s=p.chequeStatus||"received", late=p.chequeDue ? daysSince(p.chequeDue) : null;
     var when = p.chequeDue ? fmtDate(p.chequeDue)+(s==="received" && late!=null ? '<div class="tiny '+(late>=0?'':'faint')+'" style="'+(late>=0?'color:var(--warn)':'')+'">'+(late>0 ? late+' day'+(late>1?'s':'')+' ago' : (late===0 ? 'today' : 'in '+(-late)+' day'+(late<-1?'s':'')))+'</div>' : '') : '<span class="faint">—</span>';
@@ -5003,9 +4996,9 @@ function renderCheques(){
       '<td class="num">'+inCur(t, p.amount)+'</td><td>'+chequePill(p)+'</td>'+
       '<td style="text-align:right; white-space:nowrap">'+(can("money",2) ?
         (s==="received" ? '<button class="btn sm" type="button" data-mv="deposited">Deposited</button>' : '')+
-        (s==="received" || s==="deposited" ? ' <button class="btn sm" type="button" data-mv="cleared">Cleared</button> <button class="btn quiet sm" type="button" data-mv="bounced">Bounced</button>' : '') : '')+
+        (s==="deposited" ? '<button class="btn quiet sm" type="button" data-mv="received">Back in hand</button>' : '') : '')+
       '</td></tr>';
-  }).join("") : emptyRow(6, chequeF==="open" ? "No cheques waiting. Every cheque received is cleared." : "No cheques here.");
+  }).join("") : emptyRow(6, chequeF==="received" ? "No cheques in hand." : "No cheques here.");
   $("cheque-body").querySelectorAll("[data-cq]").forEach(function(r){
     var t=byId(state.transactions, r.dataset.tx), p=t && byId(t.payments||[], r.dataset.cq);
     r.addEventListener("click", function(e){
