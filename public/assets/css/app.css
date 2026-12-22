@@ -449,7 +449,7 @@ svg.chart g.col:hover rect.bar{opacity:.82}
 #doc table.d-items th, #doc table.d-items td{padding:8px 8px; border-bottom:1px solid #DCDCDC; vertical-align:middle; text-align:left}
 #doc table.d-items .c{text-align:center}
 #doc table.d-items thead th{color:#1B1B1D; font-size:11px; font-weight:600; letter-spacing:0; text-transform:none; border-bottom:1px solid #9A9A9A; background:#FFFFFF}
-#doc table.d-items tr.d-ttl th{background:#FFFFFF; text-align:center; font-size:14px; font-weight:500; padding:10px 8px; border-bottom:1px solid #D9D9D9}
+#doc table.d-items tr.d-ttl th{background:#FFFFFF; text-align:center; font-size:14px; font-weight:500; padding:10px 8px; border-top:1px solid #D9D9D9; border-bottom:1px solid #D9D9D9}
 #doc table.d-items td:nth-child(2){font-weight:500}
 #doc table.d-items td.pic{padding:4px 6px}
 #doc table.d-items td.pic img{height:30px; width:auto; max-width:80px; object-fit:contain; display:inline-block; vertical-align:middle}
