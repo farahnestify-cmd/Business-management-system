@@ -85,6 +85,7 @@ Route::middleware('auth')->group(function () {
         // Money paid before its deal is in the system, kept on the client.
         Route::post('advances', [AdvanceController::class, 'store'])->middleware('perm:money,2');
         Route::delete('advances/{advance}', [AdvanceController::class, 'destroy'])->middleware('perm:money,2');
+        Route::put('advances/{advance}/cheque', [AdvanceController::class, 'cheque'])->middleware('perm:money,2');
         Route::post('advances/{advance}/apply', [AdvanceController::class, 'apply'])->middleware('perm:sales,2');
         Route::middleware('perm:settings,2')->group(function () {
             Route::put('settings', [SettingsController::class, 'update']);

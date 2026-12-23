@@ -34,6 +34,7 @@ class AdvanceController extends Controller
             'cheque_no' => $cheque ? ($data['chequeNo'] ?? null) : null,
             'cheque_bank' => $cheque ? ($data['chequeBank'] ?? null) : null,
             'cheque_due' => $cheque ? ($data['chequeDue'] ?? null) : null,
+            'cheque_status' => $cheque ? 'received' : null,
             'created_by' => auth()->id(),
         ]);
 
@@ -46,6 +47,23 @@ class AdvanceController extends Controller
             return response()->json(['message' => 'This payment is already on a deal. Delete it there.'], 409);
         }
         $advance->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** A cheque kept on the client's account: its details, and in hand or deposited. */
+    public function cheque(Request $request, ClientAdvance $advance)
+    {
+        $data = $request->validate(\App\Models\Payment::CHEQUE_RULES + ['status' => 'nullable|in:received,deposited']);
+        if ($advance->method !== 'Cheque') {
+            return response()->json(['message' => 'This payment was not made by cheque.'], 409);
+        }
+        $advance->update(array_filter([
+            'cheque_no' => $data['chequeNo'] ?? $advance->cheque_no,
+            'cheque_bank' => $data['chequeBank'] ?? $advance->cheque_bank,
+            'cheque_due' => $data['chequeDue'] ?? $advance->cheque_due,
+            'cheque_status' => $data['status'] ?? $advance->cheque_status ?? 'received',
+        ], fn ($v) => $v !== null));
 
         return response()->json(['ok' => true]);
     }
@@ -79,7 +97,7 @@ class AdvanceController extends Controller
             'type' => $tx->payments()->exists() ? 'Advance payment' : 'Down Payment',
             'note' => trim('Paid in advance'.($advance->purpose ? ' for the '.strtolower($advance->purpose) : '').($advance->note ? '. '.$advance->note : '')),
         ] + ($advance->method === 'Cheque' ? [
-            'cheque_no' => $advance->cheque_no, 'cheque_bank' => $advance->cheque_bank, 'cheque_due' => $advance->cheque_due, 'cheque_status' => 'received',
+            'cheque_no' => $advance->cheque_no, 'cheque_bank' => $advance->cheque_bank, 'cheque_due' => $advance->cheque_due, 'cheque_status' => $advance->cheque_status ?: 'received',
         ] : []));
         $advance->update(['transaction_id' => $tx->id, 'payment_id' => $payment->id, 'applied_on' => now()->toDateString()]);
 

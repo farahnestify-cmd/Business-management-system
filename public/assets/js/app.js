@@ -4954,6 +4954,13 @@ function allCheques(){
   state.transactions.forEach(function(t){
     (t.payments||[]).forEach(function(p){ if(p.method==="Cheque" && p.amount>0) out.push({p:p, t:t}); });
   });
+  /* Cheques kept on a client's account, before their deal is written. */
+  openAdvances().forEach(function(a){
+    if(a.method!=="Cheque") return;
+    var c=clientById(a.clientId)||{};
+    out.push({adv:a, p:{id:a.id, amount:a.amount, date:a.date, chequeNo:a.chequeNo, chequeBank:a.chequeBank, chequeDue:a.chequeDue, chequeStatus:a.chequeStatus||"received"},
+      t:{id:null, clientName:c.name||"", refNo:"On the client's account", currency:"USD"}});
+  });
   return out;
 }
 /* Fill in a cheque's details, or move it on: deposited, cleared, bounced. */
@@ -4990,7 +4997,7 @@ function renderCheques(){
   $("cheque-body").innerHTML = rows.length ? rows.map(function(c){
     var p=c.p, t=c.t, s=p.chequeStatus||"received", late=p.chequeDue ? daysSince(p.chequeDue) : null;
     var when = p.chequeDue ? fmtDate(p.chequeDue)+(s==="received" && late!=null ? '<div class="tiny '+(late>=0?'':'faint')+'" style="'+(late>=0?'color:var(--warn)':'')+'">'+(late>0 ? late+' day'+(late>1?'s':'')+' ago' : (late===0 ? 'today' : 'in '+(-late)+' day'+(late<-1?'s':'')))+'</div>' : '') : '<span class="faint">—</span>';
-    return '<tr class="clickable" data-cq="'+p.id+'" data-tx="'+t.id+'"><td class="mono">'+when+'</td>'+
+    return '<tr class="clickable" '+(c.adv ? 'data-cqa="'+c.adv.id+'"' : 'data-cq="'+p.id+'" data-tx="'+t.id+'"')+'><td class="mono">'+when+'</td>'+
       '<td class="strong">'+esc(t.clientName||"")+'<div class="tiny faint mono">'+esc(t.refNo)+'</div></td>'+
       '<td class="mono">'+esc(p.chequeNo||"—")+'<div class="tiny faint">'+esc(p.chequeBank||"")+'</div></td>'+
       '<td class="num">'+inCur(t, p.amount)+'</td><td>'+chequePill(p)+'</td>'+
@@ -4999,6 +5006,13 @@ function renderCheques(){
         (s==="deposited" ? '<button class="btn quiet sm" type="button" data-mv="received">Back in hand</button>' : '') : '')+
       '</td></tr>';
   }).join("") : emptyRow(6, chequeF==="received" ? "No cheques in hand." : "No cheques here.");
+  $("cheque-body").querySelectorAll("[data-cqa]").forEach(function(r){
+    r.addEventListener("click", function(e){
+      var mv=e.target.closest("[data-mv]");
+      if(!mv){ openMoneyTab("payments"); return; }
+      send("PUT", "advances/"+r.dataset.cqa+"/cheque", {status:mv.dataset.mv}, null, "Cheque "+CHEQUE_LABEL[mv.dataset.mv].toLowerCase());
+    });
+  });
   $("cheque-body").querySelectorAll("[data-cq]").forEach(function(r){
     var t=byId(state.transactions, r.dataset.tx), p=t && byId(t.payments||[], r.dataset.cq);
     r.addEventListener("click", function(e){
@@ -5033,7 +5047,7 @@ function renderClientPayments(){
   var adv=(state.advances||[]).slice();
   $("adv-body").innerHTML = adv.length ? adv.map(function(a){
     var c=clientById(a.clientId)||{}, t=a.transactionId ? byId(state.transactions, a.transactionId) : null;
-    var cq = a.method==="Cheque" && (a.chequeNo||a.chequeBank) ? '<div class="tiny faint">'+esc([a.chequeNo ? "No. "+a.chequeNo : "", a.chequeBank||"", a.chequeDue ? "due "+fmtDate(a.chequeDue) : ""].filter(Boolean).join(" · "))+'</div>' : '';
+    var cq = a.method==="Cheque" ? '<div class="tiny faint">'+esc([a.chequeNo ? "No. "+a.chequeNo : "", a.chequeBank||"", a.chequeDue ? "due "+fmtDate(a.chequeDue) : "", t ? "" : CHEQUE_LABEL[a.chequeStatus||"received"]].filter(Boolean).join(" · "))+'</div>' : '';
     return '<tr><td>'+fmtDate(a.date)+'</td><td>'+esc(c.name||"—")+'</td><td>'+esc(a.purpose||"—")+'</td><td>'+esc(a.method)+cq+'</td><td>'+esc(a.note||"")+'</td>'+
       '<td class="num mono">'+money(a.amount,2)+'</td>'+
       '<td>'+(t ? '<a href="#" data-adv-tx="'+t.id+'">On '+esc(t.refNo)+'</a>' : '<span class="tag warn">On the account</span>')+'</td>'+

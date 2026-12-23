@@ -34,6 +34,7 @@ class ClientAdvance extends Model
             'chequeNo' => (string) $this->cheque_no,
             'chequeBank' => (string) $this->cheque_bank,
             'chequeDue' => self::d($this->cheque_due),
+            'chequeStatus' => $this->method === 'Cheque' ? ($this->cheque_status ?: 'received') : null,
             'transactionId' => self::sid($this->transaction_id),
             'appliedOn' => self::d($this->applied_on),
         ];

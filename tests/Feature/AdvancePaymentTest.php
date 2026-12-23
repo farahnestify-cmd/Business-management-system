@@ -50,4 +50,19 @@ class AdvancePaymentTest extends TestCase
         $this->postJson("/api/transactions/$id/payments", ['amount' => 100, 'method' => 'Bank Transfer', 'note' => 'Second instalment'])->assertOk();
         $this->assertSame('Second instalment', $tx->payments()->latest('id')->first()->note);
     }
+
+    public function test_a_kept_cheque_is_deposited_and_keeps_that_on_the_deal(): void
+    {
+        $this->actingAs(User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']));
+        $c = Client::create(['name' => 'Villa', 'type' => 'End User', 'region' => 'West Bank']);
+        $p = Product::create(['name' => 'Lock', 'category' => 'Door Lock', 'stock_on_hand' => 5]);
+        $this->postJson('/api/advances', ['clientId' => $c->id, 'amount' => 100, 'method' => 'Cheque', 'chequeNo' => '55'])->assertCreated();
+        $a = ClientAdvance::first();
+        $this->assertSame('received', $a->cheque_status);
+        $this->putJson("/api/advances/{$a->id}/cheque", ['status' => 'deposited'])->assertOk();
+        $this->putJson("/api/advances/{$a->id}/cheque", ['status' => 'cleared'])->assertStatus(422);
+        $id = $this->postJson('/api/transactions', ['clientId' => $c->id, 'region' => 'West Bank', 'dealType' => 'Direct', 'serviceType' => 'With Programming',
+            'date' => '2026-12-23', 'applyAdvances' => [$a->id], 'lines' => [['kind' => 'product', 'productId' => $p->id, 'qty' => 1, 'unitPrice' => 500]]])->assertCreated()->json('id');
+        $this->assertSame('deposited', Transaction::find($id)->payments()->first()->cheque_status);
+    }
 }
