@@ -1830,8 +1830,9 @@ function scheduleForm(t){
     $("sch-box").innerHTML=
       (paid.length ? '<p class="tiny muted" style="margin:0 0 8px">Paid and kept: '+paid.map(function(m){ return esc(m.label)+' '+money(m.amount); }).join(" · ")+'</p>' : '')+
       (rows.length ? rows.map(function(r, i){
-        return '<div class="mrow" style="grid-template-columns:1.4fr 110px 140px 36px; margin-bottom:6px" data-i="'+i+'">'+
+        return '<div class="mrow" style="grid-template-columns:1.4fr 80px 110px 140px 36px; margin-bottom:6px" data-i="'+i+'">'+
           '<input data-f="label" type="text" value="'+esc(r.label)+'" placeholder="Stage">'+
+          '<div style="position:relative"><input data-f="pct" type="number" min="0" max="100" step="0.01" class="mono" style="width:100%; padding-right:22px" value="'+pctOf(r.amount, txTotal(t))+'" title="Share of the deal total"><span class="tiny faint" style="position:absolute; right:8px; top:50%; transform:translateY(-50%)">%</span></div>'+
           '<input data-f="amount" type="number" min="0" step="0.01" class="mono" value="'+num(r.amount)+'">'+
           '<input data-f="dueDate" type="date" class="mono" value="'+esc(r.dueDate)+'">'+
           '<button class="btn quiet sm" type="button" data-f="rm" aria-label="Remove stage">×</button></div>';
@@ -1843,8 +1844,10 @@ function scheduleForm(t){
         var f=inp.dataset.f;
         if(f==="rm"){ inp.addEventListener("click", function(){ rows.splice(Number(row.dataset.i),1); draw(); }); return; }
         inp.addEventListener("input", function(){
-          r[f] = f==="amount" ? num(inp.value) : inp.value;
-          if(f==="amount"){ var p=sum(rows, function(x){ return num(x.amount); }), el=$("sch-sum");
+          if(f==="pct"){ r.amount=amountOfPct(inp.value, txTotal(t)); row.querySelector('[data-f="amount"]').value=r.amount; }
+          else r[f] = f==="amount" ? num(inp.value) : inp.value;
+          if(f==="amount") row.querySelector('[data-f="pct"]').value=pctOf(r.amount, txTotal(t));
+          if(f==="amount" || f==="pct"){ var p=sum(rows, function(x){ return num(x.amount); }), el=$("sch-sum");
             el.textContent="Stages "+money(p)+" of "+money(left())+" still to plan"; el.style.color = Math.abs(p-left())<0.01 ? "var(--good)" : "var(--warn)"; }
         });
       });
@@ -2586,13 +2589,17 @@ $("of-disc-pick").addEventListener("change", function(){
   renderComposer(); refreshMilestoneSum(); scheduleDraftSave();
 });
 $("of-disc").addEventListener("input", function(){ renderComposer(); refreshMilestoneSum(); });
+/* A stage as a share of the total, and back: 40 → 40% of the total; the amount shows the share. */
+function pctOf(amount, total){ return total>0 ? String(Math.round(num(amount)/total*10000)/100) : ""; }
+function amountOfPct(p, total){ return Math.round(total*num(p))/100; }
 function renderMilestones(){ return withCur(state.offer.currency, renderMilestonesIn); }
 function renderMilestonesIn(){
   var box=$("of-milestones"); if(!box) return;
   var ms=state.offer.milestones||[], locked=state.offer.paidStages||[];
   var lockedHtml = locked.map(function(m){
-    return '<div class="li" style="grid-template-columns:minmax(0,2fr) 120px 150px 30px">'+
+    return '<div class="li" style="grid-template-columns:minmax(0,2fr) 80px 120px 150px 30px">'+
       '<div><div class="lbl">Stage</div><div class="fixed" style="font-family:inherit">'+esc(m.label)+'</div></div>'+
+      '<div><div class="lbl">%</div><div class="fixed">'+pctOf(m.amount, offerTotal())+'%</div></div>'+
       '<div><div class="lbl">Amount</div><div class="fixed">'+money(m.amount)+'</div></div>'+
       '<div><div class="lbl">Status</div><div style="padding-top:5px"><span class="pill good">Paid '+fmtDate(m.paidDate)+'</span></div></div><div></div></div>';
   }).join("");
@@ -2603,8 +2610,9 @@ function renderMilestonesIn(){
   var total=offerTotal(), scheduled=sum(locked,function(m){ return m.amount; })+sum(ms,function(m){ return m.amount; });
   var off=Math.abs(scheduled-total)>0.5;
   box.innerHTML = lockedHtml + ms.map(function(m,i){
-    return '<div class="li" data-m="'+i+'" style="grid-template-columns:minmax(0,2fr) 120px 150px 30px">'+
+    return '<div class="li" data-m="'+i+'" style="grid-template-columns:minmax(0,2fr) 80px 120px 150px 30px">'+
       '<div><div class="lbl">Stage</div><input data-g="label" type="text" value="'+esc(m.label||"")+'" placeholder="Deposit on order"></div>'+
+      '<div><div class="lbl">%</div><input data-g="pct" type="number" step="0.01" min="0" max="100" class="mono" value="'+pctOf(m.amount, total)+'"></div>'+
       '<div><div class="lbl">Amount</div><input data-g="amount" type="number" step="0.01" min="0" class="mono" value="'+num(m.amount)+'"></div>'+
       '<div><div class="lbl">Due</div><input data-g="date" type="date" class="mono" value="'+esc(m.dueDate||"")+'"></div>'+
       '<div><div class="lbl">&nbsp;</div><button class="btn quiet sm" data-g="del" type="button" aria-label="Remove stage">×</button></div>'+
@@ -2621,7 +2629,8 @@ function renderMilestonesIn(){
       inp.addEventListener("input", function(){
         var M=state.offer.milestones[i];
         if(g==="label") M.label=inp.value;
-        if(g==="amount"){ M.amount=num(inp.value); refreshMilestoneSum(); }
+        if(g==="amount"){ M.amount=num(inp.value); row.querySelector('[data-g="pct"]').value=pctOf(M.amount, offerTotal()); refreshMilestoneSum(); }
+        if(g==="pct"){ M.amount=amountOfPct(inp.value, offerTotal()); row.querySelector('[data-g="amount"]').value=M.amount; refreshMilestoneSum(); }
         if(g==="date") M.dueDate=inp.value;
       });
     });
