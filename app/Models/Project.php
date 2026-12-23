@@ -21,6 +21,29 @@ class Project extends Model
         return $this->hasMany(Transaction::class);
     }
 
+    /**
+     * Everything delivered and everything paid: the project is handed over.
+     * Counts the latest version of each of its offers, leaving cancelled ones out.
+     * Only moves forward: a project already at Handover stays there.
+     */
+    public static function syncHandover($projectId): void
+    {
+        if (! $projectId || ! ($project = static::find($projectId)) || $project->work_stage === 'Handover') {
+            return;
+        }
+        $offers = $project->offers()->with(['items', 'payments'])->get()
+            ->groupBy(fn ($t) => $t->root_ref ?: $t->ref_no)
+            ->map(fn ($versions) => $versions->sortByDesc(fn ($t) => (int) ($t->version ?: 1))->first())
+            ->reject(fn ($t) => $t->status === 'Cancelled');
+        if ($offers->isEmpty()) {
+            return;
+        }
+        $done = $offers->every(fn ($t) => $t->status === 'Delivered' && $t->total() - $t->paid() <= 0.01);
+        if ($done) {
+            $project->forceFill(['work_stage' => 'Handover', 'work_stage_date' => now()->toDateString()])->save();
+        }
+    }
+
     public function toApi(): array
     {
         return [

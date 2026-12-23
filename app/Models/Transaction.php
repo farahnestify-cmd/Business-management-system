@@ -13,6 +13,16 @@ class Transaction extends Model
 
     protected $guarded = [];
 
+    /** Delivered, or put on a project: the project may now be handed over (Project::syncHandover). */
+    protected static function booted(): void
+    {
+        static::saved(function (Transaction $t) {
+            if ($t->project_id && ($t->wasChanged('status') || $t->wasChanged('project_id') || $t->wasRecentlyCreated)) {
+                Project::syncHandover($t->project_id);
+            }
+        });
+    }
+
     /** Stages a deal may move to from each stage. */
     public const NEXT = [
         'Quotation' => ['Agreement', 'Cancelled'],

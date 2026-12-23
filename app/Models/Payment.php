@@ -12,6 +12,16 @@ class Payment extends Model
 
     public const CHEQUE_STATES = ['received', 'deposited', 'cleared', 'bounced'];
 
+    /** A payment can settle the last of a project: see Project::syncHandover. */
+    protected static function booted(): void
+    {
+        static::saved(function (Payment $p) {
+            if ($p->transaction_id) {
+                Project::syncHandover(Transaction::whereKey($p->transaction_id)->value('project_id'));
+            }
+        });
+    }
+
     /** A bounced cheque is not money received. */
     public function counts(): bool
     {
