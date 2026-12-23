@@ -512,6 +512,10 @@
           <button class="btn quiet sm" type="button" id="rf-clear" hidden>Clear filters</button>
         </div>
         <div class="figures" id="rep-figs"></div>
+        <div class="section" id="rep-team-sec">
+          <div class="section-head"><div><h2>Team</h2><p class="sub">People on payroll, what they cost a month, and the salaries paid in the month chosen.</p></div></div>
+          <div class="figures three" id="rep-team"></div>
+        </div>
         <div class="section">
           <div class="section-head"><div><h2>Money in and out</h2><p class="sub">Cash that actually moved this month, in US dollars.</p></div></div>
           <div class="split">
@@ -545,7 +549,6 @@
 
       <!-- ============ TEAM ============ -->
       <section class="view" id="view-team" hidden>
-        <div class="figures three" id="team-figs"></div>
         <div class="section">
           <div class="section-head">
             <div><h2 id="payroll-title">Payroll</h2><p class="sub">Salary data is restricted to the owner by database rules — staff accounts see this page empty, whatever they do.</p></div>

@@ -4773,7 +4773,7 @@ $("pj-sheet").addEventListener("click", function(){
    WARRANTY: what each client received, until when it is covered,
    and the service requests they open
    ============================================================ */
-function addMonths(iso, months){
+function addMonthsToDate(iso, months){
   var d=parseISO(iso); if(!d) return null;
   var day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+months);
   var last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day, last));
@@ -4792,7 +4792,7 @@ function firstDelivery(t){
 function txWarranty(t){
   var months = t.warrantyMonths!=null && t.warrantyMonths!=="" ? num(t.warrantyMonths) : num(state.settings.warrantyMonths);
   var start = t.warrantyStart || t.deliveredDate || firstDelivery(t);
-  var until = months && start ? addMonths(start, months) : null;
+  var until = months && start ? addMonthsToDate(start, months) : null;
   var left = until ? -daysSince(until) : null;
   return {t:t, months:months, start:start, until:until, left:left, own:t.warrantyMonths!=null || !!t.warrantyStart,
     state: !months ? "none" : (!start ? "waiting" : (left<0 ? "out" : (left<=92 ? "soon" : "in")))};
@@ -5180,6 +5180,8 @@ function recordPayment(clientId, advance, keep){
   if(!start && !advance){ $("rp-client").focus(); showList(); }
 }
 $("second-action").addEventListener("click", function(){ recordPayment(null); });
+/* Some browsers fill the search box with a saved e-mail address; take it out unless someone typed it. */
+[400, 1500, 3500].forEach(function(ms){ setTimeout(function(){ var s=$("search"); if(s && document.activeElement!==s && /@/.test(s.value)) s.value=""; }, ms); });
 function niceCeil(v){
   if(v<=0) return 0;
   var mag=Math.pow(10, Math.floor(Math.log(v)/Math.LN10));
@@ -5384,10 +5386,6 @@ function renderTeam(){
   var active=state.employees.filter(function(e){ return e.active!==false; });
   var paidThis=state.payroll.filter(function(p){ return p.month===mk; });
   $("payroll-title").textContent="Payroll · "+monthLabel(thisMonth());
-  $("team-figs").innerHTML =
-    figure("People on payroll", String(active.length)) +
-    figure("Monthly cost", money0(sum(active,function(e){ return e.monthlySalary; }))) +
-    figure("Paid this month", money0(sum(paidThis,function(p){ return p.amount; })));
 
   var ef=teamF.emp;
   teamSelect("emp", "role", "All roles", state.employees.map(function(e){ return e.role; }).sort());
@@ -5940,6 +5938,16 @@ function renderReports(){
     figure("Net cash (in − out)", usd(R.net,0)) +
     figure("Approved offers · "+R.approved.length, usd(R.approvedTotal,0)) +
     figure("Still to collect", usd(R.owedTotal,0));
+  /* Team figures, for the month chosen; only for accounts that may see the team. */
+  $("rep-team-sec").hidden=!can("team");
+  if(can("team")){
+    var staff=(state.employees||[]).filter(function(e){ return e.active!==false; });
+    var pk=state.repMonth.replace("-","").slice(2);
+    $("rep-team").innerHTML =
+      figure("People on payroll", String(staff.length)) +
+      figure("Monthly cost", money0(sum(staff,function(e){ return e.monthlySalary; }))) +
+      figure("Paid in "+monthShort(state.repMonth), money0(sum((state.payroll||[]).filter(function(p){ return p.month===pk; }),function(p){ return p.amount; })));
+  }
   $("rep-in-sum").textContent=R.inRows.length+" payments · "+usd(R.cashIn);
   $("rep-out-sum").textContent=R.outRows.length+" payments · "+usd(R.cashOut);
   $("rep-in").innerHTML = R.inRows.length ? R.inRows.map(function(r){
