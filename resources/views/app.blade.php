@@ -105,6 +105,7 @@
               <button type="button" data-f="Agreement">Agreements</button>
               <button type="button" data-f="Invoiced">Invoiced</button>
               <button type="button" data-f="Delivered">Delivered</button>
+              <button type="button" data-f="Handover" title="Deals whose project is handed over">Handover</button>
               <button type="button" data-f="Cancelled">Cancelled</button>
             </div>
             <div style="display:flex; gap:8px; align-items:center"><span class="tiny faint" id="sales-count"></span>

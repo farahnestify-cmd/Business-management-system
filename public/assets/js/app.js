@@ -1329,6 +1329,8 @@ function salesRows(){
   if(f==="orders") return rows.filter(function(t){ return t.kind==="order"; });
   if(f==="open") return rows.filter(function(t){ return isLive(t) && t.status!=="Delivered"; });
   if(f==="all") return rows;
+  /* The deals of projects handed over: delivered, paid in full, done. */
+  if(f==="Handover") return rows.filter(function(t){ var p=t.projectId && projectById(t.projectId); return isLive(t) && p && p.workStage==="Handover"; });
   return rows.filter(function(t){ return t.status===f; });
 }
 /* Search and filters on top of the stage buttons. */
