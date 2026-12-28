@@ -13,6 +13,7 @@ cd "$OUT"
 composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
 find vendor -name .git -type d -prune -exec rm -rf {} +
 rm -rf tests phpunit.xml build-deploy.sh .github
+echo "$(git -C ../.. log -1 --format='%h %cd' --date=format:'%Y-%m-%d %H:%M')" > VERSION
 cd ..
 zip -qr ../nestify-desk.zip nestify-desk
 cd ..
