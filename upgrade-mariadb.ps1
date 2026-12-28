@@ -205,7 +205,8 @@ try {
         Sql "CREATE USER IF NOT EXISTS 'root'@'$h'; GRANT ALL PRIVILEGES ON *.* TO 'root'@'$h' WITH GRANT OPTION;" | Out-Null
     }
     $source = $dump -replace '\\', '/'
-    Sql "SET NAMES utf8mb4; source $source" | Out-Null
+    # "source" is a command of the mysql program itself: it must be alone, not after a ";".
+    Sql "source $source" | Out-Null
     Sql "CREATE USER IF NOT EXISTS 'pma'@'localhost'; GRANT ALL PRIVILEGES ON ``phpmyadmin``.* TO 'pma'@'localhost';" | Out-Null
     $user = $cfg['DB_USERNAME']
     if ($user -and $user -ne 'root') {
