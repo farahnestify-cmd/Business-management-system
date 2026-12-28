@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\DocumentController;
 use App\Models\Client;
 use App\Models\CompanySetting;
 use App\Models\Product;
@@ -42,5 +43,29 @@ class DocumentFolderTest extends TestCase
         array_map('unlink', glob($dir.'/Rami Haddad/*'));
         rmdir($dir.'/Rami Haddad');
         rmdir($dir);
+    }
+
+    public function test_on_a_web_server_documents_never_go_where_the_web_can_read_them(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Only for web servers.');
+        }
+        $owner = User::create(['name' => 'O', 'email' => 'o@example.com', 'password' => 'secret123', 'role' => 'owner']);
+        $this->actingAs($owner);
+        $private = storage_path('app/Price offers');
+
+        // By default: inside storage, never next to the app (that is public_html on a hosting).
+        $this->assertSame($private, DocumentController::folder());
+
+        // A folder the web serves is refused.
+        $this->putJson('/api/documents/folder', ['folder' => '/home/me/public_html/Price offers'])->assertStatus(422);
+        $this->putJson('/api/documents/folder', ['folder' => base_path('public/docs')])->assertStatus(422);
+        $this->putJson('/api/documents/folder', ['folder' => base_path('docs')])->assertStatus(422);
+
+        // A Windows folder restored from the office copy falls back to the private one.
+        CompanySetting::current()->update(['documents_folder' => 'C:\\Users\\me\\Documents\\Price offers']);
+        $this->assertSame($private, DocumentController::folder());
+        CompanySetting::current()->update(['documents_folder' => '/home/me/public_html/x']);
+        $this->assertSame($private, DocumentController::folder());
     }
 }

@@ -11,14 +11,33 @@ use Illuminate\Http\Request;
  * Every document that is downloaded is also kept on the computer the system runs on:
  * <folder>/<client>/<file>.pdf, the folder being "Price offers" next to the app
  * unless the owner chose another one.
+ *
+ * On a web server (anything but Windows) the folder is never one the web can serve: the app
+ * often sits inside public_html there, so "next to the app" would put clients' offers on the
+ * public site. It is storage/app/Price offers unless the owner chose a safe folder.
  */
 class DocumentController extends Controller
 {
     public static function folder(): string
     {
         $set = trim((string) CompanySetting::current()->documents_folder);
+        if (PHP_OS_FAMILY === 'Windows') {
+            return $set !== '' ? rtrim($set, '\\/') : dirname(base_path()).DIRECTORY_SEPARATOR.'Price offers';
+        }
 
-        return $set !== '' ? rtrim($set, '\\/') : dirname(base_path()).DIRECTORY_SEPARATOR.'Price offers';
+        return $set !== '' && self::safeOnServer($set) ? rtrim($set, '/') : storage_path('app/Price offers');
+    }
+
+    /** A folder on a web server: absolute, and not where the web can read it. */
+    public static function safeOnServer(string $dir): bool
+    {
+        $dir = rtrim(str_replace('\\', '/', $dir), '/').'/';
+        if (! str_starts_with($dir, '/') || str_contains($dir, '/../') || str_contains($dir, '/public_html/')
+            || str_contains($dir, '/www/') || str_starts_with($dir, base_path('public').'/')) {
+            return false;
+        }
+
+        return ! str_starts_with($dir, rtrim(base_path(), '/').'/') || str_starts_with($dir, storage_path().'/');
     }
 
     /** A name Windows accepts for a folder or a file (Arabic letters stay). */
@@ -59,6 +78,9 @@ class DocumentController extends Controller
     {
         $data = $request->validate(['folder' => 'nullable|string|max:500']);
         $folder = trim((string) ($data['folder'] ?? ''));
+        if ($folder !== '' && PHP_OS_FAMILY !== 'Windows' && ! self::safeOnServer($folder)) {
+            return response()->json(['message' => 'On the hosting, documents can only be kept in a private folder (not inside public_html). Leave it empty to use storage/app/Price offers.'], 422);
+        }
         CompanySetting::current()->update(['documents_folder' => $folder !== '' ? $folder : null]);
         $dir = self::folder();
         if (! is_dir($dir) && ! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
