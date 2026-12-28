@@ -56,7 +56,7 @@ function Stop-Db {
 }
 function Sql($query) {
     $out = & "$mysql\bin\mysql.exe" -u root -N --default-character-set=utf8mb4 -e $query 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "MySQL said: $out" }
+    if ($LASTEXITCODE -ne 0) { throw ("MySQL said:`r`n" + (($out | ForEach-Object { "$_" }) -join "`r`n")) }
     return $out
 }
 
