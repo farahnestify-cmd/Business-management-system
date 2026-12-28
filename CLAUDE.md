@@ -92,11 +92,24 @@ recycle bin.
 - Downloaded PDFs are also saved on the main PC in `Documents\Price offers\<client>\`
   (setting in Company settings → Your data); other PCs can pick a local folder
   (needs a Chrome flag for the LAN address).
-- Possible move to her cPanel hosting (Injazat, nestify.ps): `build-deploy.sh` builds
-  `nestify-desk.zip`; the web installer (`/install`) writes `.env` and creates tables;
-  data moves with Download backup → Restore from a backup. Planned on a subdomain
-  (e.g. desk.nestify.ps) with document root `nestify-desk/public`, PHP 8.3 per-domain
-  (the main site stays on 8.1). See README.md.
+
+## Online copy (cPanel hosting at Injazat)
+
+- Live at **https://desk.nestify.ps** since 28 Dec 2026. Files in
+  `~/public_html/desk.nestify.ps` (the cPanel forces document roots inside public_html, so
+  the root `.htaccess` sends everything to `public/` and lets `/.well-known/` through for
+  SSL). cPanel's own files there (php.ini, .user.ini, cgi-bin, .well-known) must be kept.
+- Account PHP is 8.3 for the whole account (per-domain PHP is disabled by the host).
+  Database `nestiqyc_desk`, user `nestiqyc_desk`, installed with the web installer.
+- **Updating it** (no GitHub link yet: her Gmail/GitHub login was locked): run
+  `./build-deploy.sh`, send her `nestify-desk.zip`; she uploads it to the home folder and
+  runs in cPanel Terminal:
+  `cd ~/public_html/desk.nestify.ps && unzip -o -q -j ~/nestify-desk.zip nestify-desk/update.sh -d . && bash update.sh --zip`
+  (backs up the DB to `~/nestify-backups`, maintenance mode, copies the code keeping .env,
+  storage and the hosting files, migrates). Once a read-only deploy key is added on GitHub
+  (port 443 via ssh.github.com), `bash update.sh` pulls `main` instead.
+- Only one copy (office or online) should be used for real work at a time; data moves
+  between them with Download backup → Restore from a backup.
 
 ## Database rules (learned the hard way)
 
