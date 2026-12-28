@@ -17,6 +17,9 @@
 param([switch]$Rollback, [string]$Zip)
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns anything a program writes to its error output into a failure when
+# 'Stop' is set, even a harmless note. Programs are judged by their exit code instead: every call
+# to one goes through a block or function that sets 'Continue' for itself.
 $root    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $xampp   = 'C:\xampp'
 $mysql   = "$xampp\mysql"
@@ -50,11 +53,13 @@ function Start-Db {
     if (-not (Wait-Until 60 { Test-Port 3306 })) { Fail 'MySQL did not start. See C:\xampp\mysql\data\mysql_error.log' }
 }
 function Stop-Db {
+    $ErrorActionPreference = 'Continue'
     if (-not (Test-Running)) { return }
     & "$mysql\bin\mysqladmin.exe" -u root --connect-timeout=5 shutdown 2>$null | Out-Null
     if (-not (Wait-Until 90 { -not (Test-Running) })) { Fail 'MySQL did not stop by itself. Restart the computer and run this again.' }
 }
 function Sql($query) {
+    $ErrorActionPreference = 'Continue'
     $out = & "$mysql\bin\mysql.exe" -u root -N --default-character-set=utf8mb4 -e $query 2>&1
     if ($LASTEXITCODE -ne 0) { throw ("MySQL said:`r`n" + (($out | ForEach-Object { "$_" }) -join "`r`n")) }
     return $out
@@ -120,7 +125,7 @@ New-Item -ItemType Directory -Force -Path $saveDir | Out-Null
 $dump = Join-Path $saveDir ("before-upgrade-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.sql')
 $dumpArgs = @('-u', 'root', '--default-character-set=utf8mb4', '--single-transaction', '--routines', '--triggers',
               '--events', '--hex-blob', '--max-allowed-packet=64M', "--result-file=$dump", '--databases') + $databases
-& "$mysql\bin\mysqldump.exe" @dumpArgs
+& { $ErrorActionPreference = 'Continue'; & "$mysql\bin\mysqldump.exe" @dumpArgs }
 if ($LASTEXITCODE -ne 0) { Fail 'The export failed (nothing was changed).' }
 $tail = Get-Content $dump -Tail 3 | Out-String
 if ($tail -notmatch 'Dump completed') { Fail 'The export file is incomplete (nothing was changed).' }
@@ -188,7 +193,7 @@ max_allowed_packet=64M
 Set-Content -Path "$mysql\bin\my.ini" -Value $ini -Encoding ASCII
 if (-not (Test-Path "$xampp\tmp")) { New-Item -ItemType Directory -Path "$xampp\tmp" | Out-Null }
 
-& "$mysql\bin\mysql_install_db.exe" "--datadir=$mysql\data"
+& { $ErrorActionPreference = 'Continue'; & "$mysql\bin\mysql_install_db.exe" "--datadir=$mysql\data" }
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$mysql\data\mysql")) { Fail 'Could not create the new data folder.' }
 
 # ---------- 4. Load the data ----------
@@ -224,7 +229,7 @@ if ($bad) { Fail "$bad table(s) differ." }
 Say ("     All {0} tables match, row for row." -f $counts.Count) 'Green'
 
 Push-Location $root
-& "$xampp\php\php.exe" artisan migrate --force
+& { $ErrorActionPreference = 'Continue'; & "$xampp\php\php.exe" artisan migrate --force }
 Pop-Location
 
 Stop-Db
