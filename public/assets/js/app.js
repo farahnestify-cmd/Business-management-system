@@ -5695,6 +5695,15 @@ function autoDownloadBackup(info){
   downloadBackupFile(info.name);
   toast("Automatic backup downloaded — "+info.name);
 }
+$("data-clear-sales").addEventListener("click", function(){
+  var n=(state.transactions||[]).length, p=(state.projects||[]).length;
+  var typed=window.prompt("Start sales from scratch?\n\nThis deletes "+n+" offers / sales orders and "+p+" projects, with all their payments, payment schedules, deliveries, cover printing, warranties and support requests, and money kept on clients' accounts. The history (Undo) list is cleared too.\n\nClients, stock quantities, products, suppliers, expenses, team and settings stay as they are.\nA full backup is made first (Restore from a backup brings everything back).\n\nType DELETE to go ahead:");
+  if(typed===null) return;
+  if(String(typed).trim()!=="DELETE"){ toast("Nothing was deleted (DELETE was not typed)", true); return; }
+  send("POST", "sales/clear", {confirm:"DELETE"}, function(res){
+    toast("Sales start from scratch: "+((res&&res.offers)||0)+" offers and "+((res&&res.projects)||0)+" projects deleted. Backup kept: "+((res&&res.backup)||""));
+  });
+});
 $("data-restore").addEventListener("click", function(){ $("data-file").value=""; $("data-file").click(); });
 $("data-file").addEventListener("change", function(){
   var f=this.files[0]; if(!f) return;

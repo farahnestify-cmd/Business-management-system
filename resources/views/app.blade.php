@@ -661,6 +661,10 @@
               <button class="btn danger" type="button" id="data-restore">Restore from a backup…</button>
               <input type="file" id="data-file" accept=".json,.gz,application/json,application/gzip" hidden>
             </div>
+            <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+              <button class="btn danger" type="button" id="data-clear-sales">Start sales from scratch…</button>
+              <span class="tiny muted">Deletes every offer, agreement, invoice, sales order and project, with their payments, deliveries and cover printing. Clients, stock, expenses and the team stay. A backup is made first.</span>
+            </div>
             <p class="tiny muted" style="margin-top:12px">Back up now keeps a full copy on the server and downloads it to this computer. Restoring replaces everything in the system with the file's contents. Accounts and passwords stay as they are, and a copy of the current data is kept on the server first.</p>
             <div class="grid g2" style="margin-top:18px; align-items:end">
               <div class="field"><label for="ab-days">Automatic backup</label>

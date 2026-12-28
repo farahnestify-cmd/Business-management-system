@@ -52,6 +52,38 @@ class DataController extends Controller
     }
 
     /** "Back up now": a copy kept on the server, which the browser then downloads. */
+    /**
+     * A fresh start for sales: every offer, agreement, invoice and sales order goes, with what
+     * hangs on them (payments, schedules, deliveries, cover printing, support requests), and
+     * so do projects and money kept on clients' accounts. Clients, stock, suppliers, expenses,
+     * team and settings stay; stock quantities are left as they are. A full backup is made
+     * first, so the step can be undone with Restore from a backup.
+     */
+    public const SALES_TABLES = ['service_requests', 'print_jobs', 'deliveries', 'payment_milestones', 'client_advances', 'payments', 'transaction_items', 'transactions', 'projects'];
+
+    public function clearSales(Request $request)
+    {
+        $request->validate(['confirm' => 'required|in:DELETE']);
+        $backup = Backups::save('manual');
+
+        $counts = [];
+        Schema::disableForeignKeyConstraints();
+        try {
+            DB::transaction(function () use (&$counts) {
+                foreach (self::SALES_TABLES as $table) {
+                    $counts[$table] = DB::table($table)->delete();
+                }
+                // Bin entries and undo steps that would bring back pieces of what was removed.
+                DB::table('deleted_records')->whereIn('kind', ['project', 'payment', 'service_request'])->delete();
+                DB::table('history_entries')->delete();
+            });
+        } finally {
+            Schema::enableForeignKeyConstraints();
+        }
+
+        return response()->json(['backup' => $backup, 'offers' => $counts['transactions'], 'projects' => $counts['projects'], 'payments' => $counts['payments']]);
+    }
+
     public function backupNow()
     {
         return response()->json(['name' => Backups::save('manual')], 201);

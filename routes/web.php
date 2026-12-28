@@ -126,6 +126,7 @@ Route::middleware('auth')->group(function () {
             Route::post('restore', [DataController::class, 'restore']);
             Route::post('restore/piece', [DataController::class, 'restorePiece']);
             Route::post('restore/finish', [DataController::class, 'restoreAssembled']);
+            Route::post('sales/clear', [DataController::class, 'clearSales']);
             Route::post('deleted/{deletedRecord}/restore', [DataController::class, 'restoreDeleted']);
             Route::delete('deleted/{deletedRecord}', [DataController::class, 'forget']);
             Route::delete('deleted', [DataController::class, 'emptyBin']);

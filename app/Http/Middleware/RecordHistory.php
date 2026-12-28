@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RecordHistory
 {
-    private const SKIP = ['api/history/*', 'api/restore', 'api/restore/*', 'api/backups', 'api/backups/*', 'api/users', 'api/users/*', 'api/account/*'];
+    private const SKIP = ['api/history/*', 'api/restore', 'api/restore/*', 'api/sales/clear', 'api/backups', 'api/backups/*', 'api/users', 'api/users/*', 'api/account/*'];
 
     /** What the step is called on the Undo/Redo buttons, by method and first part of the address. */
     private const LABELS = [
